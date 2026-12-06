@@ -10,7 +10,7 @@ const deb = (f, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeo
 const dec = st => st >= 1 ? 0 : st >= .1 ? 1 : st >= .01 ? 2 : 3;
 const fmtN = n => Math.round(n).toLocaleString('es-ES');
 const clone = o => JSON.parse(JSON.stringify(o));
-const DOCW = 1000, VERSION = '1.2.0';
+const DOCW = 1000, VERSION = '1.3.0';
 const probe = document.createElement('i'); probe.style.cssText = 'position:absolute;width:0;height:0;visibility:hidden'; document.body.append(probe);
 const cssMemo = new Map(); let cssTheme = '';
 const css = v => { const t = (document.documentElement.getAttribute('data-theme') || '') + matchMedia('(prefers-color-scheme: dark)').matches; if (t !== cssTheme) { cssMemo.clear(); cssTheme = t; } if (!cssMemo.has(v)) { probe.style.color = `var(${v})`; cssMemo.set(v, getComputedStyle(probe).color || '#888'); } return cssMemo.get(v); };
@@ -411,8 +411,11 @@ async function projectFile() {
 const cv = $('#cv'), cx = cv.getContext('2d'); let DPR = 1, CW = 0, CH = 0;
 function resize() { const r = $('#stage').getBoundingClientRect(); DPR = Math.min(3, window.devicePixelRatio || 1); CW = r.width; CH = r.height; cv.width = Math.round(CW * DPR); cv.height = Math.round(CH * DPR); if (S.sim) S.sim.reset = true; draw(); }
 new ResizeObserver(resize).observe($('#stage'));
-function sheetPx() { return $('#sheet').hidden ? 0 : $('#sheet').getBoundingClientRect().height; }
-function fitRect(w, h) { const top = 46, bot = sheetPx() + ($('#tools').hidden ? 8 : 60), aw = CW - 24, ah = Math.max(80, CH - top - bot - 8), z = Math.min(aw / w, ah / h); return { z, x: (CW - w * z) / 2, y: top + (ah - h * z) / 2 + 4 }; }
+const WIDE = matchMedia('(min-width: 900px)');
+function sheetPx() { return $('#sheet').hidden || WIDE.matches ? 0 : $('#sheet').getBoundingClientRect().height; }
+function sheetW() { return !$('#sheet').hidden && WIDE.matches ? $('#sheet').getBoundingClientRect().width : 0; }
+function fitRect(w, h) { const top = 46, bot = sheetPx() + 8, side = sheetW(), aw = CW - side - 24, ah = Math.max(80, CH - top - bot - 8), z = Math.min(aw / w, ah / h); return { z, x: (CW - side - w * z) / 2, y: top + (ah - h * z) / 2 + 4 }; }
+WIDE.addEventListener('change', () => setTimeout(() => fitView(), 50));
 function fitView(force) {
   if (!S.p) return;
   if (S.editMode) { const s = editSrc(); S.vts.edit = fitRect(DOCW, DOCW * s.height / s.width); }
@@ -1120,8 +1123,22 @@ function ask(title, label, val) {
 function confirmDlg(title, msg, okLabel) { return new Promise(res => dialog(`<h2>${esc(title)}</h2><p>${esc(msg)}</p><div class="btns"><button class="btn acc" data-ok>${esc(okLabel || 'Aceptar')}</button><button class="btn q" data-x>Cancelar</button></div>`, b => { $('[data-ok]', b).onclick = () => { closeDialog(); res(true); }; $('[data-x]', b).onclick = () => { closeDialog(); res(false); }; })); }
 
 /* ---------------- INICIO y BIBLIOTECA ---------------- */
+const APP_URL = 'https://jonanmat.github.io/matvector/';
+function renderInstall() {
+  const el = $('#install'), standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches;
+  const embedded = window.top !== window.self, ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (standalone || LS.get('installHidden', false) || (!ios && !embedded)) { el.hidden = true; return; }
+  el.hidden = false;
+  el.innerHTML = embedded
+    ? `<button class="ib x" aria-label="Cerrar aviso"><svg><use href="#i-x"/></svg></button><h2>Úsala como app</h2><ol><li>Abre <a href="${APP_URL}">${APP_URL.replace('https://', '')}</a> en <b>Safari</b>.</li><li>Toca <b>Compartir</b> → <b>Añadir a pantalla de inicio</b>.</li><li>Deja activado <b>Abrir como app web</b> y toca <b>Añadir</b>.</li></ol>`
+    : `<button class="ib x" aria-label="Cerrar aviso"><svg><use href="#i-x"/></svg></button><h2>Instálala como app</h2><ol><li>Toca <b>Compartir</b> (cuadrado con flecha).</li><li><b>Añadir a pantalla de inicio</b>.</li><li>Deja activado <b>Abrir como app web</b> y toca <b>Añadir</b>.</li></ol><p class="note">Se abrirá a pantalla completa, sin barras de Safari, y funcionará sin conexión.</p>`;
+  $('.x', el).onclick = () => { LS.set('installHidden', true); el.hidden = true; };
+}
 async function renderHome() {
+  renderInstall();
   const list = (await DB.all('projects')).sort((a, b) => b.updated - a.updated), ul = $('#recent');
+  const ct = $('#cont'), last = list[0];
+  if (last) { ct.hidden = false; ct.innerHTML = `<img alt="" src="${last.thumb && last.thumb.startsWith('data:image/') ? last.thumb : 'data:,'}"><div><small>Continuar</small><b>${esc(last.name)}</b><button class="btn pri">Abrir en Estudio</button></div>`; ct.onclick = () => openProject(last.id); } else ct.hidden = true;
   $('#recCount').textContent = list.length ? list.length + ' proyecto' + (list.length > 1 ? 's' : '') : '';
   ul.innerHTML = list.length ? list.slice(0, 8).map(projRow).join('') : '<li class="empty" style="display:block;cursor:default">Aún no hay proyectos. Importa una imagen o prueba con una de las imágenes de prueba.</li>';
   bindProjRows(ul);
@@ -1169,6 +1186,12 @@ function paletteDialog() {
 }
 
 /* ---------------- navegación, panel inferior, herramientas ---------------- */
+function coach() {
+  if (LS.get('coachDone', false) || S.view !== 'studio') return;
+  const c = $('#coach'); c.hidden = false;
+  c.innerHTML = '<b>Cómo moverte</b>Pellizca para ampliar y arrastra para desplazar. Doble toque: ajustar a la pantalla. Mantén <b style="display:inline">Original</b> para ver la foto. Arrastra la barra gris para agrandar el panel.<small>Toca para cerrar</small>';
+  c.onclick = () => { c.hidden = true; LS.set('coachDone', true); };
+}
 function setView(v) {
   if (['studio', 'layers', 'plotter'].includes(v) && !S.p) { toast('Importa una imagen o abre un proyecto'); v = 'home'; }
   if (S.editMode && v !== 'studio') { S.editMode = null; S.geoC = null; S.prepCache.clear(); schedule(0); }
@@ -1179,9 +1202,10 @@ function setView(v) {
   const work = ['studio', 'layers', 'plotter'].includes(v);
   $('#sheet').hidden = !work; $('#tools').hidden = !work || v === 'plotter' || !!S.editMode;
   $('#segStudio').hidden = v !== 'studio'; $('#segLayers').hidden = v !== 'layers'; $('#segPlot').hidden = v !== 'plotter';
-  $('#bExport').disabled = !S.p;
+  $('#bExport').disabled = !S.p; $('#bExport').hidden = !S.p; document.body.classList.toggle('has-p', !!S.p && v !== 'home' && v !== 'lib');
   if (v === 'home') renderHome(); if (v === 'lib') renderLib();
   if (work) { setSheet(S.sheet, true); refreshPanels(); if (v === 'plotter') { fitView(); schedulePlot(); } }
+  if (v !== 'studio') $('#coach').hidden = true; else setTimeout(coach, 600);
   updInfo(); draw();
 }
 function refreshPanels() {
@@ -1213,7 +1237,7 @@ $('#bFit').onclick = () => fitView();
 const bb = $('#bBefore'); const bOn = e => { e.preventDefault(); S.before = true; draw(); }, bOff = () => { S.before = false; draw(); };
 bb.addEventListener('pointerdown', bOn); bb.addEventListener('pointerup', bOff); bb.addEventListener('pointerleave', bOff); bb.addEventListener('pointercancel', bOff);
 bb.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') bOn(e); }); bb.addEventListener('keyup', bOff);
-const SHEET = { min: () => 112, mid: () => Math.round(innerHeight * .44), max: () => Math.round(innerHeight * .78) };
+const SHEET = { min: () => ($('#tools').hidden ? 70 : 130), mid: () => Math.round(innerHeight * .44), max: () => Math.round(innerHeight * .78) };
 function setSheet(s, quiet) { S.sheet = s; document.documentElement.style.setProperty('--sh', SHEET[s]() + 'px'); if (!quiet) setTimeout(() => { fitView(); }, 240); }
 (() => {
   const g = $('#grab'), sh = $('#sheet'); let y0 = 0, h0 = 0, moved = false;

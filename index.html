@@ -65,12 +65,13 @@ nav#tabs button:disabled{opacity:.3}
   <input id="pname" aria-label="Nombre del proyecto" value="" placeholder="Sin proyecto" spellcheck="false">
   <button class="ib" id="bUndo" aria-label="Deshacer" title="Deshacer"><svg><use href="#i-undo"/></svg></button>
   <button class="ib" id="bRedo" aria-label="Rehacer" title="Rehacer"><svg><use href="#i-redo"/></svg></button>
-  <button class="ib" id="bExport" aria-label="Exportar" title="Exportar"><svg><use href="#i-share"/></svg></button>
+  <button class="hbtn" id="bExport"><svg><use href="#i-share"/></svg><span>Exportar</span></button>
 </header>
 <main id="main">
   <section id="stage" aria-label="Lienzo">
     <canvas id="cv"></canvas>
-    <div id="busy" hidden><i></i><span>Procesando</span></div>
+    <div id="busy" hidden role="status"><i></i><span>Procesando</span></div>
+    <div id="coach" hidden></div>
     <div id="info"></div>
   </section>
 
@@ -142,7 +143,10 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;background:var(--bg);
 .tonal{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;height:28px;border:1px solid var(--line);margin:10px 0 2px}
 .curve{width:100%;height:96px;border:1px solid var(--line);margin:8px 0;display:block}
 </style>
-  <div id="tools" hidden>
+
+  <section id="sheet" hidden>
+    <div class="grab" id="grab" role="button" aria-label="Ampliar o reducir el panel" tabindex="0"></div>
+    <div id="tools" hidden>
     <div class="grp" role="toolbar" aria-label="Herramientas">
       <button class="ib" data-tool="pan" aria-label="Mover" title="Mover y ampliar"><svg><use href="#i-hand"/></svg><span>Mover</span></button>
       <button class="ib" data-tool="mask" aria-label="Pincel de máscara" title="Máscara"><svg><use href="#i-brush"/></svg><span>Zonas</span></button>
@@ -156,9 +160,6 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;background:var(--bg);
       <button class="ib" id="bFit" aria-label="Ajustar a la pantalla" title="Ajustar"><svg><use href="#i-fit"/></svg><span>Ajustar</span></button>
     </div>
   </div>
-
-  <section id="sheet" hidden>
-    <div class="grab" id="grab" role="button" aria-label="Ampliar o reducir el panel" tabindex="0"></div>
     <!-- ESTUDIO -->
     <div class="seg" id="segStudio" role="tablist" data-for="studio">
       <button role="tab" data-p="prep">Preparar</button>
@@ -222,6 +223,8 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;background:var(--bg);
   <section class="page" id="page-home" aria-label="Inicio">
     <div class="wrap">
       <div class="hero"><h1>MAT<br>VECTOR</h1><p>Interpretación gráfica y vectorización para dibujo manual y pen plotter.</p></div>
+      <div id="install" hidden></div>
+      <div id="cont" hidden></div>
       <div class="imp">
         <label><svg><use href="#i-image"/></svg><span>Galería<small>Fotos del iPhone</small></span><input type="file" accept="image/*" data-imp></label>
         <label><svg><use href="#i-camera"/></svg><span>Cámara<small>Nueva fotografía</small></span><input type="file" accept="image/*" capture="environment" data-imp></label>
@@ -381,6 +384,45 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;background:var(--accT
 .grid{background:var(--ink);border-color:var(--ink)}
 .grid button span{font-weight:700;font-size:14px}
 #segLib{border-bottom:1px solid var(--ink)}
+</style>
+
+<style>
+/* ===== UX 1.3: barra de herramientas acoplada, exportar visible, progreso, continuar, instalación, iPad ===== */
+#tools{position:static;display:flex;align-items:stretch;gap:6px;padding:0 8px 8px;pointer-events:auto;flex:none}
+#tools .grp{flex:1 1 auto;display:flex;justify-content:space-around}
+#tools .grp+.grp{margin-left:0;flex:0 0 auto}
+#tools .del{height:auto;min-height:54px}
+.hbtn{display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 14px;margin-left:6px;border:0;background:var(--acc);color:#fff;font-weight:700;font-size:15px;cursor:pointer;flex:none}
+.hbtn svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.hbtn:disabled{opacity:.35}
+@media (max-width:380px){.hbtn span{display:none}.hbtn{padding:0 10px}}
+@media (max-width:520px){body.has-p .mark{display:none}body.has-p #pname{margin-left:0;font-weight:700}}
+#busy{position:absolute;top:0;left:0;right:0;height:3px;overflow:hidden;pointer-events:none;background:transparent}
+#busy span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+#busy i{position:absolute;top:0;bottom:0;width:35%;height:auto;background:var(--accTx);animation:mvbar 1.1s ease-in-out infinite}
+@keyframes mvbar{0%{left:-35%}100%{left:100%}}
+#coach{position:absolute;left:12px;right:12px;top:46px;background:var(--ink);color:var(--bg);padding:12px 14px;font-size:14px;font-weight:500;line-height:1.45;z-index:8;cursor:pointer}
+#coach b{display:block;font-size:15px;margin-bottom:2px}
+#coach small{display:block;margin-top:6px;opacity:.7;font-size:12px}
+#install{margin-top:16px;border:2px solid var(--ink);padding:14px 14px 12px;position:relative}
+#install h2{font-size:18px;font-weight:800;margin:0 0 6px;letter-spacing:-.01em}
+#install ol{margin:0;padding-left:20px;font-size:14px;line-height:1.55}
+#install ol b{font-weight:700}
+#install .x{position:absolute;top:2px;right:2px}
+#install a{color:var(--accTx);font-weight:700;overflow-wrap:anywhere}
+#cont{margin-top:16px;display:grid;grid-template-columns:96px minmax(0,1fr);gap:14px;align-items:center;border-bottom:1px solid var(--line);padding-bottom:16px;cursor:pointer}
+#cont img{width:96px;height:96px;object-fit:contain;background:#fff;border:1px solid var(--ink)}
+#cont small{display:block;color:var(--mute);font-size:12px;font-weight:600}
+#cont b{display:block;font-size:19px;font-weight:800;letter-spacing:-.01em;margin:2px 0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cont .btn{min-height:40px}
+/* iPad y horizontal amplio: panel lateral */
+@media (min-width:900px){
+  #sheet{left:auto;right:0;top:0;bottom:0;width:400px;height:auto!important;border-top:0;border-left:1px solid var(--ink)}
+  #sheet .grab{display:none}
+  #tools{padding-top:8px}
+  #info{right:416px}
+  #coach{right:416px}
+}
 </style>
 <div id="dlg" hidden role="dialog" aria-modal="true"><div class="box" id="dlgBox"></div></div>
 <div id="toast" role="status" aria-live="polite"></div>

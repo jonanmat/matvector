@@ -1,5 +1,14 @@
 # Cambios
 
+## 1.3.0 · experiencia de uso
+- **Instalación como app**: en Safari, Inicio muestra cómo instalarla (Compartir → Añadir a pantalla de inicio → «Abrir como app web»). Dentro de otro visor indica la dirección para abrirla en Safari. El aviso desaparece al instalarla o al cerrarlo.
+- **Barra de herramientas acoplada** al panel inferior: ya no tapa el dibujo y queda al alcance del pulgar.
+- **Botón «Exportar» con texto** en la cabecera. En pantallas estrechas, el nombre del proyecto sustituye a la marca para tener más espacio.
+- **Progreso** como barra fina animada sobre el lienzo, en lugar del texto «Procesando».
+- **Continuar**: Inicio muestra el último proyecto con su miniatura y un botón para abrirlo.
+- **Guía de gestos** la primera vez que se entra en Estudio.
+- **iPad y pantallas anchas**: el panel pasa a una columna lateral de 400 px y el dibujo ocupa el resto.
+
 ## 1.2.0 · diseño Stadt Zürich
 - Paleta de la identidad de Stadt Zürich: negro, blanco y **Züriblau (#0F05A0)** como único acento, sustituyendo al rojo. En modo oscuro el acento se aclara (#AAA5FF) para mantener el contraste en textos e indicadores.
 - Tipografía Helvetica Neue (con Arial como respaldo, igual que en la oficina de la ciudad): títulos en negrita pesada con interletraje cerrado, textos en Roman/Medium.
