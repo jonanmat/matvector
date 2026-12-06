@@ -46,10 +46,11 @@ Cada capa lleva un **hash** (clave de imagen + técnica + parámetros + postproc
 ## 5. Preparación para plotter (`plotPrepare`)
 1. Mapea de u a mm dentro del área útil (márgenes y escala).
 2. Agrupa en **herramientas** por color y grosor de punta.
-3. Convierte cada relleno en **rayado poligonal** exacto (barrido con lista de aristas activas y par-impar), en modo boustrofédico. En el modo tonal, los niveles anidados aportan densidad incremental y giran 60° por nivel, lo que produce un cruzado tonal natural sin saturar las sombras.
+3. Convierte cada relleno en **rayado poligonal** exacto (barrido con lista de aristas activas y par-impar), en modo boustrofédico. Si una fila tiene un único tramo, se une con la siguiente en zigzag continuo para levantar menos la pluma. En el modo tonal, los niveles anidados aportan densidad incremental y giran 60° por nivel, lo que produce un cruzado tonal natural sin saturar las sombras.
 4. Elimina duplicados (hash de la secuencia cuantizada a 0,05 mm en ambos sentidos), filtra mínimos y une extremos cercanos.
 5. Ordena por vecino más próximo, con inversión de trazos y rotación de trazos cerrados, usando una rejilla espacial con búsqueda en anillos.
-6. Calcula estadísticas (dibujo, vacío, levantamientos, tiempo = dibujo/v + vacío/v′ + levantamientos·t) y un **mapa de cobertura** de celdas de 2 mm (longitud × punta / área). Avisa cuando la cobertura supera el 150 % y cuando hay trazos más cortos que la punta.
+6. **Oclusión** (activada por defecto): recorre las capas de arriba abajo, rasteriza sus superficies en un mapa de bits de 0,2 mm y recorta lo que las capas inferiores dibujarían debajo. Después simplifica los recortes y descarta los fragmentos más cortos que la punta.
+7. Calcula estadísticas (dibujo, vacío, levantamientos, tiempo = dibujo/v + vacío/v′ + levantamientos·t) y un **mapa de cobertura** de celdas de 2 mm (longitud × punta / área). Avisa cuando la cobertura supera el 150 % y cuando hay trazos más cortos que la punta.
 
 La simulación reproduce la secuencia con esos tiempos sobre un lienzo incremental fuera de pantalla.
 

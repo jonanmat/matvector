@@ -154,6 +154,22 @@ function traceChains(b, w, h) {
   }
   return out;
 }
+/* suavizado de cadenas de píxeles (elimina el escalonado antes de simplificar) */
+function smoothChain(p, it) {
+  const n = p.length >> 1; if (n < 5) return p;
+  const closed = Math.abs(p[0] - p[2 * n - 2]) < 1.5 && Math.abs(p[1] - p[2 * n - 1]) < 1.5;
+  let a = Float64Array.from(p);
+  for (let k = 0; k < it; k++) {
+    const b = Float64Array.from(a);
+    for (let i = 0; i < n; i++) {
+      if (!closed && (i === 0 || i === n - 1)) continue;
+      const i0 = closed ? (i - 1 + n) % n : i - 1, i1 = closed ? (i + 1) % n : i + 1;
+      b[2 * i] = (a[2 * i0] + 2 * a[2 * i] + a[2 * i1]) / 4; b[2 * i + 1] = (a[2 * i0 + 1] + 2 * a[2 * i + 1] + a[2 * i1 + 1]) / 4;
+    }
+    a = b;
+  }
+  return Array.from(a);
+}
 function reversePts(p) { const o = new Array(p.length); for (let i = 0, n = p.length; i < n; i += 2) { o[n - 2 - i] = p[i]; o[n - 1 - i] = p[i + 1]; } return o; }
 
 /* ---------- binarias: morfología e islas ---------- */
@@ -676,7 +692,7 @@ function tsp(pts, ms) {
 }
 function edgePaths(img, ctx, sig, sens, minLenPx) {
   const { w, h } = img; const e = canny(img.blurLum(sig), w, h, sens); maskBin(e, img, ctx); thin(e, w, h);
-  return traceChains(e, w, h).filter(p => pathLen(p) >= minLenPx).map(p => rdp(p, .6));
+  return traceChains(e, w, h).filter(p => pathLen(p) >= minLenPx).map(p => rdp(smoothChain(p, 3), .5));
 }
 function levelThr(i, n, lo, gamma) { return lo + (1 - lo) * Math.pow(i / n, gamma || 1); }
 const CROSS = [0, 90, 45, -45, 22.5, -67.5, 67.5, -22.5];
@@ -844,7 +860,7 @@ T.lineal = (img, p, ctx) => {
   } else {
     const e = canny(img.blurLum(p.suavizado), w, h, p.sensibilidad); maskBin(e, img, ctx); thin(e, w, h); paths = traceChains(e, w, h);
   }
-  paths = paths.filter(q => pathLen(q) >= minL).map(q => rdp(q, .55));
+  paths = paths.filter(q => pathLen(q) >= minL).map(q => rdp(p.modo === 'contorno' ? q : smoothChain(q, 3), .45));
   if (p.modo === 'continua') paths = joinAll(paths);
   return { groups: [{ name: 'Líneas', strokes: paths }] };
 };
@@ -957,7 +973,7 @@ T.tramas = (img, p, ctx) => {
     case 'ondas': strokes = waveLines(img, ctx, Object.assign(base, { am: true, fm: true })); break;
     case 'zigzag': strokes = waveLines(img, ctx, Object.assign(base, { am: true, fm: true, shape: 'zigzag' })); break;
     case 'reticula': strokes = gridSquares(img, ctx, { sp: sp * 2, maxN: Math.max(1, Math.round(p.amplitud * 6)), gamma: p.gamma, shape: 'cuadro' }); break;
-    case 'curvas': { const D = img.blurDark(sp * .6), K = Math.round(img.w / sp / 2); strokes = []; for (let i = 0; i < K; i++) strokes.push(...isolines(D, img.w, img.h, levelThr(i + 1, K + 1, p.blanco, p.gamma))); if (ctx.mask) strokes = strokes.flatMap(q => clipByMask(q, ctx.mask.px, 1.5)); break; }
+    case 'curvas': { const D = img.blurDark(sp * .6), K = Math.min(40, Math.round(img.w / sp / 2)); strokes = []; for (let i = 0; i < K; i++) strokes.push(...isolines(D, img.w, img.h, levelThr(i + 1, K + 1, p.blanco, p.gamma))); if (ctx.mask) strokes = strokes.flatMap(q => clipByMask(q, ctx.mask.px, 1.5)); break; }
     case 'organicas': strokes = streamlines(img, ctx, { dmin: sp * .5, dmax: sp * 2.5, cut: p.omitir ? p.blanco : 0, gamma: p.gamma, ang: p.angulo, maxLen: img.px(400), minLen: img.px(10), sig: 1.5, s1: 3, s2: img.px(10), wob: p.amplitud * .05 }); break;
     case 'espiral': strokes = spiralLines(img, ctx, Object.assign(base, { cx: p.cx, cy: p.cy })); break;
     case 'circulos': strokes = spiralLines(img, ctx, Object.assign(base, { cx: p.cx, cy: p.cy, mode: 'circulos' })); break;
@@ -1008,7 +1024,7 @@ function run(img, job) {
 }
 
 /* ---------- preparación para plotter ---------- */
-function hatchPolygon(rings, sp, angDeg, off) {
+function hatchPolygon(rings, sp, angDeg, off, zig) {
   const a = angDeg * PI / 180, c = Math.cos(a), s = Math.sin(a), out = [], E = [];
   let y0 = Infinity, y1 = -Infinity;
   for (const r of rings) {
@@ -1021,16 +1037,21 @@ function hatchPolygon(rings, sp, angDeg, off) {
   }
   if (!E.length) return out;
   E.sort((p, q) => p[0] - q[0]);
-  const act = []; let ei = 0, row = 0;
+  const act = []; let ei = 0, row = 0, last = null, prevOne = false;
   for (let y = y0 + (off || sp / 2); y < y1; y += sp, row++) {
     while (ei < E.length && E[ei][0] <= y) act.push(E[ei++]);
     const xs = [];
     for (let k = act.length - 1; k >= 0; k--) { const e = act[k]; if (e[1] <= y) { act.splice(k, 1); continue; } xs.push(e[2] + (y - e[0]) * (e[3] - e[2]) / (e[1] - e[0])); }
     xs.sort((p, q) => p - q);
-    for (let k = 0; k + 1 < xs.length; k += 2) {
-      let xa = xs[k], xb = xs[k + 1]; if (xb - xa < 1e-6) continue; if (row & 1) [xa, xb] = [xb, xa];
-      out.push([xa * c - y * s, xa * s + y * c, xb * c - y * s, xb * s + y * c]);
+    const spans = []; for (let k = 0; k + 1 < xs.length; k += 2) if (xs[k + 1] - xs[k] > 1e-6) spans.push([xs[k], xs[k + 1]]);
+    for (let k = 0; k < spans.length; k++) {
+      let [xa, xb] = spans[k]; if (row & 1) [xa, xb] = [xb, xa];
+      const seg = [xa * c - y * s, xa * s + y * c, xb * c - y * s, xb * s + y * c];
+      // trama continua en zigzag: une con la fila anterior si solo hay un tramo y el salto es corto
+      if (zig && spans.length === 1 && prevOne && last && Math.hypot(seg[0] - last[last.length - 2], seg[1] - last[last.length - 1]) < sp * 2.2) { last.push(...seg); }
+      else { last = seg; out.push(seg); }
     }
+    prevOne = spans.length === 1; if (spans.length !== 1) last = spans.length ? last : null;
   }
   return out;
 }
@@ -1040,17 +1061,19 @@ function plotPrepare(job) {
   const tools = new Map(), warn = [];
   const toolFor = (color, pen) => { const key = color.toLowerCase() + '|' + pen; if (!tools.has(key)) tools.set(key, { id: tools.size + 1, color: color.toLowerCase(), pen, paths: [], order: 0 }); return tools.get(key); };
   const map = a => { const o = new Array(a.length); for (let i = 0; i < a.length; i += 2) { o[i] = ox + a[i] * k; o[i + 1] = oy + a[i + 1] * k; } return o; };
+  const stages = [];
   for (const L of job.layers) {
+    const st = [], occ = [], put = (tool, arr) => { for (const q of arr) st.push([tool, q]); };
     // niveles anidados (grises/manchas): densidad incremental y ángulo rotado por nivel → rayado tonal cruzado
     const lv = L.groups.filter(g => g.level != null && g.tone != null).sort((a, b) => a.tone - b.tone);
     lv.forEach((g, i) => { g._inc = g.tone - (i ? lv[i - 1].tone : 0); g._rot = i * 60; });
     for (const g of L.groups) {
       const col = g.color || L.color, pen = L.pen || .3, t = toolFor(col, pen);
-      for (const s of g.strokes || []) t.paths.push(map(s));
+      for (const s of g.strokes || []) st.push([t, map(s)]);
       for (const f of g.fills || []) {
         const rings = f.map(map), fc = g.color || (g.tone != null ? L.color : (g.fillColor || col)), ft = toolFor(fc, pen);
-        if (P.fillMode === 'omitir') continue;
-        if (P.outline || P.fillMode === 'contorno') for (const r of rings) { const q = r.slice(); q.push(r[0], r[1]); ft.paths.push(q); }
+        occ.push(rings); if (P.fillMode === 'omitir') continue;
+        if (P.outline || P.fillMode === 'contorno') for (const r of rings) { const q = r.slice(); q.push(r[0], r[1]); st.push([ft, q]); }
         if (P.fillMode === 'contorno') continue;
         let D = 1;
         if (P.fillMode === 'tonal' && g.tone != null) D = clamp(g._inc != null ? g._inc : g.tone, 0, 1);
@@ -1058,19 +1081,49 @@ function plotPrepare(job) {
         const ang = (P.hatchAngle == null ? 45 : P.hatchAngle) + (P.fillMode === 'tonal' ? (g._rot || 0) : 0), ov = P.overlap || .85;
         if (P.fillMode === 'tonal' && g._inc == null && D > .6 && D < .97) {
           const sp2 = Math.max(P.minSep || 0, Math.min(12, pen * ov / (D * .55)));
-          ft.paths.push(...hatchPolygon(rings, sp2, ang, sp2 / 2), ...hatchPolygon(rings, sp2, ang + 90, sp2 / 2));
+          put(ft, hatchPolygon(rings, sp2, ang, sp2 / 2, P.zigzag !== false)); put(ft, hatchPolygon(rings, sp2, ang + 90, sp2 / 2, P.zigzag !== false));
         } else {
           const sp = Math.max(P.minSep || 0, Math.min(12, pen * ov / D));
-          ft.paths.push(...hatchPolygon(rings, sp, ang, sp / 2));
+          put(ft, hatchPolygon(rings, sp, ang, sp / 2, P.zigzag !== false));
         }
-        if (P.fillMode === 'solido' && P.cross) ft.paths.push(...hatchPolygon(rings, pen * ov * 1.4, ang + 90, 0));
+        if (P.fillMode === 'solido' && P.cross) put(ft, hatchPolygon(rings, pen * ov * 1.4, ang + 90, 0));
+      }
+    }
+    stages.push({ st, occ });
+  }
+  // oclusión: lo que queda debajo de superficies de capas superiores no se dibuja (como en pantalla)
+  let hidden = 0;
+  if (P.occlude !== false && stages.some(s => s.occ.length)) {
+    const res = .2, oc = Math.ceil(pw / res) + 1, orow = Math.ceil(ph / res) + 1, bm = new Uint8Array(oc * orow);
+    const isOcc = (x, y) => { const i = (x / res) | 0, j = (y / res) | 0; return i >= 0 && j >= 0 && i < oc && j < orow && bm[j * oc + i] === 1; };
+    for (let li = stages.length - 1; li >= 0; li--) {
+      const S2 = stages[li];
+      {
+        const out = [];
+        for (const [tool, q] of S2.st) {
+          let cur = null; const n = q.length >> 1, step = res * .7;
+          const add = (x, y) => { if (!isOcc(x, y)) (cur || (cur = [])).push(x, y); else if (cur) { if (cur.length >= 4 && (pathLen(cur) >= tool.pen * 1.25 || pathLen(q) < tool.pen * 1.25)) out.push([tool, rdp(cur, .01)]); else hidden++; cur = null; } };
+          for (let i = 0; i < n; i++) {
+            const x = q[2 * i], y = q[2 * i + 1];
+            if (i > 0) { const ax = q[2 * i - 2], ay = q[2 * i - 1], L = Math.hypot(x - ax, y - ay), k = Math.floor(L / step); for (let j = 1; j < k; j++) add(ax + (x - ax) * j / k, ay + (y - ay) * j / k); }
+            add(x, y);
+          }
+          if (cur && cur.length >= 4 && (pathLen(cur) >= tool.pen * 1.25 || pathLen(q) < tool.pen * 1.25)) out.push([tool, rdp(cur, .01)]); else if (cur) hidden++;
+        }
+        S2.st = out;
+      }
+      for (const rings of S2.occ) for (const sg of hatchPolygon(rings, res, 0, res / 2)) {
+        const j = (sg[1] / res) | 0; if (j < 0 || j >= orow) continue;
+        const a0 = Math.max(0, Math.round(Math.min(sg[0], sg[2]) / res)), a1 = Math.min(oc - 1, Math.round(Math.max(sg[0], sg[2]) / res) - 1);
+        for (let i = a0; i <= a1; i++) bm[j * oc + i] = 1;
       }
     }
   }
+  for (const s of stages) for (const [tool, q] of s.st) tool.paths.push(q);
   let list = [...tools.values()].filter(t => t.paths.length);
   const lumOf = hx => { const [r, g, b] = hex2rgb(hx); return .2126 * r + .7152 * g + .0722 * b; };
   if (P.order === 'color') list.sort((a, b) => lumOf(b.color) - lumOf(a.color) || a.pen - b.pen);
-  let x = 0, y = 0, tot = { draw: 0, travel: 0, lifts: 0, paths: 0, tiny: 0 };
+  let x = 0, y = 0, tot = { draw: 0, travel: 0, lifts: 0, paths: 0, tiny: 0 }; const tinyPts = [];
   const heatCell = P.heatCell || 2, cols = Math.ceil(pw / heatCell), rows = Math.ceil(ph / heatCell), heat = new Float32Array(cols * rows);
   for (const t of list) {
     let ps = t.paths;
@@ -1088,7 +1141,7 @@ function plotPrepare(job) {
       t.dupes = ps.length - keep.length; ps = keep;
     }
     const minP = P.minPath || 0;
-    t.tiny = 0; ps = ps.filter(q => { const L = pathLen(q); if (L < t.pen * 1.2) t.tiny++; return L >= minP || (q.length === 4 && minP < t.pen); });
+    t.tiny = 0; ps = ps.filter(q => { const L = pathLen(q); if (L < t.pen * 1.2 && !(q.length === 4 && L < .05)) { t.tiny++; if (tinyPts.length < 6000) tinyPts.push(q[0], q[1]); } return L >= minP || (q.length === 4 && minP < t.pen); });
     if (P.join > 0) ps = joinPaths(ps, P.join);
     if (P.optimize) ps = orderPaths(ps, x, y, true);
     let draw = 0, travel = 0;
@@ -1105,13 +1158,14 @@ function plotPrepare(job) {
     tot.draw += draw; tot.travel += travel; tot.lifts += ps.length; tot.paths += ps.length; tot.tiny += t.tiny;
   }
   const area = heatCell * heatCell; let over = 0; for (let i = 0; i < heat.length; i++) { heat[i] /= area; if (heat[i] > 1.5) over++; }
+  if (hidden) { /* fragmentos ocultos descartados */ }
   if (tot.tiny) warn.push({ k: 'tiny', n: tot.tiny, msg: tot.tiny + ' trazos más cortos que la punta' });
   if (over) warn.push({ k: 'dense', n: over, msg: over + ' zonas de ' + heatCell + ' mm con densidad excesiva (cobertura >150 %)' });
   if (job.docW * k > aw + .01 || job.docH * k > ah + .01) warn.push({ k: 'bounds', msg: 'El dibujo excede el área útil' });
-  return { paper: { w: pw, h: ph, margin: m }, map: { k, ox, oy }, tools: list.map(t => ({ id: t.id, color: t.color, pen: t.pen, paths: t.paths, stats: t.stats, dupes: t.dupes || 0, tiny: t.tiny })), totals: tot, warnings: warn, heat: { cols, rows, cell: heatCell, data: heat } };
+  return { paper: { w: pw, h: ph, margin: m }, map: { k, ox, oy }, tools: list.map(t => ({ id: t.id, color: t.color, pen: t.pen, paths: t.paths, stats: t.stats, dupes: t.dupes || 0, tiny: t.tiny })), totals: tot, warnings: warn, tinyPts, heat: { cols, rows, cell: heatCell, data: heat } };
 }
 
-const API = { run, plotPrepare, Img, hatchPolygon, orderPaths, joinPaths, rdp, chaikin, pathLen, marching, canny, thin, traceChains, kmeans, lab2hex, hex2lab, rgb2lab, gaussBlur, rng, version: '1.0.0' };
+const API = { run, plotPrepare, Img, hatchPolygon, orderPaths, joinPaths, rdp, chaikin, pathLen, marching, canny, thin, traceChains, kmeans, lab2hex, hex2lab, rgb2lab, gaussBlur, rng, version: '1.1.0', smoothChain };
 G.MVEngine = API;
 if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })(typeof self !== 'undefined' ? self : globalThis);

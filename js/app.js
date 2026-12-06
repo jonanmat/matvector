@@ -10,7 +10,7 @@ const deb = (f, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeo
 const dec = st => st >= 1 ? 0 : st >= .1 ? 1 : st >= .01 ? 2 : 3;
 const fmtN = n => Math.round(n).toLocaleString('es-ES');
 const clone = o => JSON.parse(JSON.stringify(o));
-const DOCW = 1000, VERSION = '1.0.0';
+const DOCW = 1000, VERSION = '1.1.0';
 const probe = document.createElement('i'); probe.style.cssText = 'position:absolute;width:0;height:0;visibility:hidden'; document.body.append(probe);
 const cssMemo = new Map(); let cssTheme = '';
 const css = v => { const t = (document.documentElement.getAttribute('data-theme') || '') + matchMedia('(prefers-color-scheme: dark)').matches; if (t !== cssTheme) { cssMemo.clear(); cssTheme = t; } if (!cssMemo.has(v)) { probe.style.color = `var(${v})`; cssMemo.set(v, getComputedStyle(probe).color || '#888'); } return cssMemo.get(v); };
@@ -50,7 +50,7 @@ const LS = { get(k, d) { try { const v = localStorage.getItem('mv.' + k); return
 const S = {
   view: 'home', p: null, master: null, img: null, docH: 750, geom: new Map(), cache: new Map(), prepCache: new Map(), geoC: null,
   active: null, tool: 'pan', vts: { doc: null, plot: null, edit: null }, split: false, splitX: .5, before: false,
-  hist: [], fut: [], editing: false, sel: [], drawing: null, editMode: null, plot: null, sim: null,
+  hist: [], fut: [], histL: [], futL: [], editing: false, sel: [], drawing: null, editMode: null, plot: null, sim: null,
   panes: { studio: 'tech', layers: 'layers', plotter: 'paper', lib: 'lproj' }, sheet: 'mid', adv: false, snapA: null,
   masks: new Map(), brush: { size: 40, mode: 0, }, userPresets: [], palettes: [], settings: LS.get('settings', { theme: 'auto', res: 900, resFinal: 1800 })
 };
@@ -62,6 +62,7 @@ function newProject(name) {
 }
 function newLayer(tech, extra) {
   const L = { id: uid(), name: SC.TECH[tech].l, tech, params: SC.defaults(tech), post: SC.postDefaults(), color: '#111111', pen: .3, visible: true, locked: false, mask: null, frozen: null, src: null, fv: 0 };
+  if (tech === 'lineal') Object.assign(L.post, { suavizar: 1, unir: 1.5, minimo: 4 });
   return Object.assign(L, extra || {});
 }
 function layerFromPreset(l) { return newLayer(l.tech, { name: l.name || SC.TECH[l.tech].l, params: Object.assign(SC.defaults(l.tech), clone(l.params || {})), post: Object.assign(SC.postDefaults(), clone(l.post || {})), color: l.color || '#111111', pen: l.pen || .3 }); }
@@ -267,7 +268,12 @@ function buildP2D(entry) {
   }
   return entry;
 }
-function cachePut(h, e) { S.cache.delete(h); S.cache.set(h, e); while (S.cache.size > 40) S.cache.delete(S.cache.keys().next().value); }
+function cachePut(h, e) {
+  S.cache.delete(h); S.cache.set(h, e);
+  // presupuesto de memoria: ~6 M de puntos en caché (importante en iPhone)
+  const live = new Set([...S.geom.values()]); let tot = 0; for (const v of S.cache.values()) tot += (v.meta && v.meta.points) || 0;
+  for (const [k, v] of S.cache) { if (S.cache.size <= 4 || (tot <= 6e6 && S.cache.size <= 40)) break; if (live.has(v)) continue; S.cache.delete(k); tot -= (v.meta && v.meta.points) || 0; }
+}
 let procT, inflight = false, again = false;
 function schedule(ms) { clearTimeout(procT); procT = setTimeout(process, ms == null ? 90 : ms); }
 async function process() {
@@ -312,15 +318,26 @@ async function computeFinal(layers, onProg) {
 
 /* ---------------- historial y guardado ---------------- */
 function snap() { return JSON.stringify(S.p); }
-function pushHistory() {
+function pushHistory(label) {
   if (!S.p) return; const s = snap(); if (S.hist.length && S.hist[S.hist.length - 1] === s) return;
-  S.hist.push(s); const lim = s.length > 1.5e6 ? 8 : 60; while (S.hist.length > lim) S.hist.shift(); S.fut = []; updUndo(); markDirty();
+  S.hist.push(s); S.histL.push({ l: typeof label === 'string' ? label : 'Cambio', t: Date.now() }); const lim = s.length > 1.5e6 ? 8 : 60;
+  while (S.hist.length > lim) { S.hist.shift(); S.histL.shift(); } S.fut = []; S.futL = []; updUndo(); markDirty();
 }
-function beginEdit() { if (!S.editing) { pushHistory(); S.editing = true; } }
+function beginEdit(label) { if (!S.editing) { pushHistory(typeof label === 'string' ? label : 'Ajuste'); S.editing = true; } }
 function endEdit() { S.editing = false; }
 function restore(s) { const id = S.p.id; S.p = JSON.parse(s); S.p.id = id; if (!layerById(S.active)) S.active = S.p.layers.length ? S.p.layers[S.p.layers.length - 1].id : null; S.sel = []; refreshPanels(); schedule(0); markDirty(); updUndo(); }
-function undo() { if (!S.hist.length) return; S.fut.push(snap()); restore(S.hist.pop()); }
-function redo() { if (!S.fut.length) return; S.hist.push(snap()); restore(S.fut.pop()); }
+function undo() { if (!S.hist.length) return; S.fut.push(snap()); S.futL.push(S.histL.pop() || { l: 'Cambio', t: Date.now() }); restore(S.hist.pop()); }
+function redo() { if (!S.fut.length) return; S.hist.push(snap()); S.histL.push(S.futL.pop() || { l: 'Cambio', t: Date.now() }); restore(S.fut.pop()); }
+function historyDialog() {
+  if (!S.p) return;
+  const t = ts => new Date(ts).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const past = S.histL.map((h, i) => ({ h, k: i - S.hist.length })).reverse(), fut = S.futL.map((h, i) => ({ h, k: S.futL.length - i })).slice().reverse().reverse();
+  const row = (lab, sub, k, cur) => `<li data-k="${k}" style="grid-template-columns:minmax(0,1fr) auto${cur ? ';box-shadow:inset 3px 0 0 var(--acc)' : ''}"><div><b>${esc(lab)}</b><small>${esc(sub)}</small></div><small>${k === 0 ? 'actual' : k < 0 ? 'deshacer ' + (-k) : 'rehacer ' + k}</small></li>`;
+  dialog(`<h2>Historial</h2><p>Toca un paso para volver a ese estado. ${S.hist.length + S.fut.length ? 'Pasos guardados en esta sesión: ' + (S.hist.length + S.fut.length) + '.' : 'Aún no hay cambios en esta sesión.'}</p><ul class="list">${S.futL.map((h, i) => row('Después de: ' + h.l, t(h.t), S.futL.length - i, false)).join('')}${row('Estado actual', S.p.layers.length + ' capas', 0, true)}${past.map(({ h, k }) => row('Antes de: ' + h.l, t(h.t), k, false)).join('')}</ul><div class="btns"><button class="btn q" data-x>Cerrar</button></div>`, b => {
+    $$('li[data-k]', b).forEach(li => li.onclick = () => { const k = +li.dataset.k; closeDialog(); for (let i = 0; i < Math.abs(k); i++) k < 0 ? undo() : redo(); if (k) toast(k < 0 ? 'Deshechos ' + (-k) + ' pasos' : 'Rehechos ' + k + ' pasos'); });
+    $('[data-x]', b).onclick = closeDialog;
+  });
+}
 function updUndo() { $('#bUndo').disabled = !S.hist.length; $('#bRedo').disabled = !S.fut.length; }
 const saveSoon = deb(saveProject, 1200);
 function markDirty() { if (S.p) saveSoon(); }
@@ -355,7 +372,7 @@ async function openNew(p, master, orig) {
   await DB.put('blobs', p.id, { master: mb, orig: orig || null });
   await saveProject(); setView('studio'); fitView(true); schedule(0);
 }
-function resetSession() { S.hist = []; S.fut = []; S.geom.clear(); S.cache.clear(); S.prepCache.clear(); S.geoC = null; S.masks.clear(); S.sel = []; S.plot = null; stopSim(); S.snapA = null; S.editMode = null; S.split = false; updUndo(); $('#pname').value = S.p.name; }
+function resetSession() { S.hist = []; S.fut = []; S.histL = []; S.futL = []; S.geom.clear(); S.cache.clear(); S.prepCache.clear(); S.geoC = null; S.masks.clear(); S.sel = []; S.plot = null; stopSim(); S.snapA = null; S.editMode = null; S.split = false; updUndo(); $('#pname').value = S.p.name; }
 async function openProject(id) {
   busy(1);
   try {
@@ -489,24 +506,24 @@ const up = e => { if (!PT.has(e.pointerId)) return; PT.delete(e.pointerId); if (
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 cv.addEventListener('pointerleave', () => { hoverPt = null; if (S.tool === 'mask') draw(); });
 cv.addEventListener('wheel', e => { if (!S.p) return; e.preventDefault(); const v = VT(), f = Math.exp(-e.deltaY * .0015), z = clamp(v.z * f, .02, 400); v.x = e.offsetX - (e.offsetX - v.x) * z / v.z; v.y = e.offsetY - (e.offsetY - v.y) * z / v.z; v.z = z; if (S.sim) S.sim.reset = true; draw(); }, { passive: false });
-function cancelAct() { if (act && act.type === 'draw') S.drawing = null; act = null; draw(); }
+function cancelAct() { if (act && act.type === 'draw') S.drawing = null; if (act && act.type === 'mask') { endEdit(); commitMask(act.L); } if (act && (act.type === 'crop' || act.type === 'persp')) { endEdit(); S.prepCache.clear(); } act = null; draw(); }
 function startAct(px, py) {
   const now = performance.now(), dbl = now - lastTap.t < 300 && Math.hypot(px - lastTap.x, py - lastTap.y) < 24; lastTap = { t: now, x: px, y: py };
   if (S.editMode) {
     if (S.editMode === 'crop') {
       const h = cropHandles().find(([hx, hy]) => Math.hypot(hx - px, hy - py) < 26);
-      beginEdit(); act = { type: 'crop', h: h ? h[2] : 'move', p0: [px, py], c0: S.p.prep.crop.slice() }; return;
+      beginEdit('Recorte'); act = { type: 'crop', h: h ? h[2] : 'move', p0: [px, py], c0: S.p.prep.crop.slice() }; return;
     }
     const s = editSrc(), EH = DOCW * s.height / s.width, { z, x, y } = VT(); S.p.prep.persp = S.p.prep.persp || [[0, 0], [1, 0], [1, 1], [0, 1]];
     let bi = -1, bd = 40; S.p.prep.persp.forEach(([u, v], i) => { const d = Math.hypot(x + u * DOCW * z - px, y + v * EH * z - py); if (d < bd) { bd = d; bi = i; } });
-    if (bi >= 0) { beginEdit(); act = { type: 'persp', i: bi }; } else act = { type: 'pan', p0: [px, py], v0: { ...VT() } };
+    if (bi >= 0) { beginEdit('Perspectiva'); act = { type: 'persp', i: bi }; } else act = { type: 'pan', p0: [px, py], v0: { ...VT() } };
     return;
   }
   if (S.split && S.view === 'studio' && Math.abs(px - S.splitX * CW) < 28) { act = { type: 'split' }; return; }
   const t = S.view === 'plotter' ? 'pan' : S.tool;
   if (t === 'pan') { if (dbl) { fitView(); act = null; return; } act = { type: 'pan', p0: [px, py], v0: { ...VT() } }; return; }
   const L = active();
-  if (t === 'mask') { if (!L) return; if (L.locked) return toast('Capa bloqueada'); beginEdit(); act = { type: 'mask', L }; dab(L, ...toDoc(px, py)); draw(); return; }
+  if (t === 'mask') { if (!L) return; if (L.locked) return toast('Capa bloqueada'); beginEdit('Máscara de zonas'); act = { type: 'mask', L }; dab(L, ...toDoc(px, py)); draw(); return; }
   if (t === 'select') { act = { type: 'tap', p0: [px, py] }; return; }
   if (t === 'draw') { S.drawing = toDoc(px, py); act = { type: 'draw' }; return; }
 }
@@ -558,7 +575,7 @@ function freeze(L) {
 }
 function unfreeze(L) { if (!L.src) return; pushHistory(); L.tech = L.src.tech; L.params = L.src.params; L.post = L.src.post; L.src = null; L.frozen = null; L.fv++; schedule(0); refreshPanels(); }
 function deleteSel() {
-  if (!S.sel.length) return; pushHistory();
+  if (!S.sel.length) return; pushHistory('Eliminar ' + S.sel.length + ' elementos');
   const by = new Map(); for (const s of S.sel) { if (!by.has(s.lid)) by.set(s.lid, []); by.get(s.lid).push(s); }
   for (const [lid, list] of by) {
     const L = layerById(lid); if (!L) continue; freeze(L);
@@ -570,7 +587,7 @@ function deleteSel() {
 }
 function finishDrawing() {
   const d = S.drawing; S.drawing = null; if (!d || d.length < 6) { draw(); return; }
-  pushHistory(); let L = active();
+  pushHistory('Trazo a mano'); let L = active();
   if (!L || L.tech !== 'manual' || L.locked) { L = newLayer('manual', { name: 'Edición manual', frozen: [{ name: 'Trazos', strokes: [] }] }); S.p.layers.push(L); S.active = L.id; }
   if (!L.frozen.length) L.frozen.push({ name: 'Trazos', strokes: [] });
   L.frozen[0].strokes.push(E.chaikin(E.rdp(d, .35), false, 1).map(v => Math.round(v * 100) / 100)); L.fv++;
@@ -605,6 +622,7 @@ function drawPlot() {
   if (S.sim && S.sim.on) drawSim(c, z);
   else for (const t of r.tools) { c.strokeStyle = t.color; c.lineWidth = Math.max(t.pen, .7 / z); c.stroke(t.p2d); }
   if (P.showTravel && !(S.sim && S.sim.on)) { c.strokeStyle = 'rgba(235,0,0,.55)'; c.lineWidth = .6 / z; c.beginPath(); let px = 0, py = 0; for (const t of r.tools) for (const q of t.paths) { c.moveTo(px, py); c.lineTo(q[0], q[1]); px = q[q.length - 2]; py = q[q.length - 1]; } c.stroke(); }
+  if (P.showHeat && r.tinyPts) { c.strokeStyle = '#eb0000'; c.lineWidth = 1 / z; c.beginPath(); for (let i = 0; i < r.tinyPts.length; i += 2) { c.moveTo(r.tinyPts[i] + 2.5 / z, r.tinyPts[i + 1]); c.arc(r.tinyPts[i], r.tinyPts[i + 1], 2.5 / z, 0, Math.PI * 2); } c.stroke(); }
   if (P.showHeat) { const H = r.heat; for (let j = 0; j < H.rows; j++) for (let i = 0; i < H.cols; i++) { const v = H.data[j * H.cols + i]; if (v > .9) { c.fillStyle = `rgba(235,0,0,${clamp((v - .9) * .5, .12, .6)})`; c.fillRect(i * H.cell, j * H.cell, H.cell, H.cell); } } }
 }
 function buildSim() {
@@ -648,18 +666,18 @@ function ctl(def, val, set, opts) {
   const id = 'c' + uid(), w = document.createElement('div');
   if (def.t === 's') {
     w.className = 'sel'; w.innerHTML = `<label for="${id}">${esc(def.l)}</label><select id="${id}">${def.o.map(([v, l]) => `<option value="${esc(v)}"${v === val ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
-    $('select', w).onchange = e => { pushHistory(); set(e.target.value, true); };
+    $('select', w).onchange = e => { pushHistory(def.l); set(e.target.value, true); };
   } else if (def.t === 'b') {
     w.className = 'sel'; w.innerHTML = `<label for="${id}">${esc(def.l)}</label><span class="sw"><input type="checkbox" id="${id}"${val ? ' checked' : ''}><span></span></span>`;
-    $('input', w).onchange = e => { pushHistory(); set(e.target.checked, true); };
+    $('input', w).onchange = e => { pushHistory(def.l); set(e.target.checked, true); };
   } else {
     const st = def.st || 1, d = dec(st);
     w.className = 'row'; w.innerHTML = `<div class="top"><label for="${id}">${esc(def.l)}</label><span><input class="val" inputmode="decimal" aria-label="${esc(def.l)} valor" value="${(+val).toFixed(d)}">${def.u ? `<span class="unit">${esc(def.u)}</span>` : ''}</span></div><input type="range" id="${id}" min="${def.min}" max="${def.max}" step="${st}" value="${val}">`;
     const r = $('input[type=range]', w), v = $('.val', w);
-    r.addEventListener('pointerdown', beginEdit); r.addEventListener('keydown', beginEdit); r.addEventListener('touchstart', beginEdit, { passive: true });
+    const be = () => beginEdit(def.l); r.addEventListener('pointerdown', be); r.addEventListener('keydown', be); r.addEventListener('touchstart', be, { passive: true });
     r.oninput = () => { v.value = (+r.value).toFixed(d); set(+r.value, false); };
     r.onchange = () => { endEdit(); set(+r.value, true); };
-    v.onchange = () => { const n = clamp(parseFloat(String(v.value).replace(',', '.')) || 0, def.min, def.max); pushHistory(); r.value = n; v.value = n.toFixed(d); set(n, true); };
+    v.onchange = () => { const n = clamp(parseFloat(String(v.value).replace(',', '.')) || 0, def.min, def.max); pushHistory(def.l); r.value = n; v.value = n.toFixed(d); set(n, true); };
   }
   return w;
 }
@@ -695,9 +713,9 @@ function renderTech() {
   }
   const meta = document.createElement('p'); meta.className = 'note'; meta.id = 'metaLine'; const g = S.geom.get(L.id); meta.textContent = g ? metaText(g.meta) : ''; el.append(meta);
   const bb = document.createElement('div'); bb.className = 'btns';
-  bb.innerHTML = '<button class="btn q" id="bAddL"><svg><use href="#i-plus"/></svg>Nueva capa</button><button class="btn q" id="bSaveTech">Guardar técnica</button><button class="btn q" id="bSnap">Fijar como A</button>';
+  bb.innerHTML = '<button class="btn q" id="bAddL"><svg><use href="#i-plus"/></svg>Nueva capa</button><button class="btn q" id="bSaveTech">Guardar técnica</button><button class="btn q" id="bSnap">Fijar como A</button><button class="btn q" id="bHist">Historial</button>';
   el.append(bb);
-  $('#bAddL').onclick = () => addLayerDialog(); $('#bSaveTech').onclick = () => saveLayerPreset(L);
+  $('#bAddL').onclick = () => addLayerDialog(); $('#bHist').onclick = historyDialog; $('#bSaveTech').onclick = () => saveLayerPreset(L);
   $('#bSnap').onclick = () => { S.snapA = S.p.layers.filter(l => l.visible).map(l => ({ L: Object.assign({}, l), g: S.geom.get(l.id) })); S.split = true; $('#bSplit').setAttribute('aria-pressed', 'true'); toast('Instantánea A fijada · compara con la vista dividida'); draw(); };
 }
 function paramCtl(L, d) {
@@ -709,7 +727,7 @@ function paramCtl(L, d) {
   });
 }
 function setTech(L, k) {
-  if (L.tech === k) return; pushHistory();
+  if (L.tech === k) return; pushHistory('Técnica: ' + SC.TECH[k].l);
   if (L.tech === 'manual' && L.src) { L.src = null; L.frozen = null; }
   const keepName = L.name !== SC.TECH[L.tech === 'manual' ? 'manual' : L.tech].l;
   L.tech = k; L.params = SC.defaults(k); delete L.params._solo; if (!keepName) L.name = SC.TECH[k].l; L.fv++;
@@ -852,7 +870,7 @@ async function thumbs(list) {
   }
 }
 function applyPreset(p, add) {
-  pushHistory(); const ls = p.layers.map(layerFromPreset);
+  pushHistory('Preset: ' + p.name); const ls = p.layers.map(layerFromPreset);
   if (add) S.p.layers.push(...ls); else { S.p.layers = ls; S.masks.clear(); S.geom.clear(); }
   S.active = ls[ls.length - 1].id; schedule(0); markDirty(); toast((add ? 'Añadido: ' : 'Aplicado: ') + p.name);
   S.panes.studio = 'tech'; refreshPanels();
@@ -902,7 +920,7 @@ function layerAction(a) {
   if (!L) return;
   if (a === 'tech') { S.panes.studio = 'tech'; return setView('studio'); }
   if (a === 'ren') return renameLayer(L);
-  pushHistory();
+  pushHistory({ dup: 'Duplicar capa', up: 'Subir capa', down: 'Bajar capa', del: 'Eliminar capa', frz: 'Congelar capa', unf: 'Restaurar capa', split: 'Separar grupos' }[a] || 'Capas');
   if (a === 'dup') { const n = clone(L); n.id = uid(); n.name = L.name + ' copia'; S.p.layers.splice(i + 1, 0, n); S.active = n.id; }
   else if (a === 'up' && i < S.p.layers.length - 1) { [S.p.layers[i], S.p.layers[i + 1]] = [S.p.layers[i + 1], S.p.layers[i]]; }
   else if (a === 'down' && i > 0) { [S.p.layers[i], S.p.layers[i - 1]] = [S.p.layers[i - 1], S.p.layers[i]]; }
@@ -964,6 +982,8 @@ function renderRoute() {
   h('Optimización');
   el.append(ctl({ t: 'b', l: 'Optimizar recorridos' }, P.optimize, set('optimize')));
   el.append(ctl({ t: 'b', l: 'Eliminar duplicados' }, P.dedupe, set('dedupe')));
+  el.append(ctl({ t: 'b', l: 'Rayado continuo en zigzag' }, P.zigzag !== false, set('zigzag')));
+  el.append(ctl({ t: 'b', l: 'No dibujar bajo superficies superiores' }, P.occlude !== false, set('occlude')));
   el.append(ctl({ l: 'Unir trazados a menos de', min: 0, max: 3, st: .05, u: 'mm' }, P.join, set('join')));
   el.append(ctl({ l: 'Eliminar trazos menores de', min: 0, max: 5, st: .05, u: 'mm' }, P.minPath, set('minPath')));
   el.append(ctl({ t: 's', l: 'Orden', o: [['color', 'Por color y herramienta'], ['capa', 'Por capa']] }, P.order, set('order')));
@@ -973,7 +993,7 @@ function renderRoute() {
   el.append(ctl({ l: 'Subida + bajada de pluma', min: 0, max: 2, st: .01, u: 's' }, P.penTime, set('penTime')));
   h('Vista');
   el.append(ctl({ t: 'b', l: 'Mostrar desplazamientos' }, P.showTravel, set('showTravel')));
-  el.append(ctl({ t: 'b', l: 'Mapa de densidad' }, P.showHeat, set('showHeat')));
+  el.append(ctl({ t: 'b', l: 'Mapa de densidad y trazos diminutos' }, P.showHeat, set('showHeat')));
   const b = document.createElement('div'); b.className = 'btns';
   b.innerHTML = '<button class="btn pri" id="bPlotSvg">SVG para plotter</button><button class="btn q" id="bJob">Trabajo MATPLOT (.json)</button>';
   el.append(b); $('#bPlotSvg').onclick = () => quickExport('svg', 'plotter'); $('#bJob').onclick = exportJob;
@@ -1027,7 +1047,7 @@ function sceneFromPlot(r, title) { return { title, paper: { w: r.paper.w, h: r.p
 function metaInfo() { return { app: 'MAT VECTOR ' + VERSION, project: S.p.name, date: new Date().toISOString(), units: 'mm', paper: paperDims(), layers: S.p.layers.map(l => ({ name: l.name, tech: l.tech, params: l.params, pen: l.pen, color: l.color })) }; }
 function exportDialog() {
   if (!S.p) return toast('Abre un proyecto primero');
-  const o = LS.get('exp', { fmt: 'svg', scope: 'all', geo: 'surf', final: true, dpi: 300 });
+  const o = Object.assign({ fmt: 'svg', scope: 'all', geo: 'surf', final: true, dpi: 300, bez: false }, LS.get('exp', {}));
   const F = [['svg', 'SVG', 'vectorial'], ['pdf', 'PDF', 'vectorial'], ['dxf', 'DXF', 'CAD R12'], ['png', 'PNG', 'alta resolución'], ['json', 'JSON', 'geometría'], ['matvector', 'Proyecto', 'editable']];
   const opt = (k, list) => `<div class="opt" data-k="${k}">${list.map(([v, l, s]) => `<button data-v="${v}" aria-pressed="${String(o[k]) === String(v)}">${l}${s ? `<small>${s}</small>` : ''}</button>`).join('')}</div>`;
   dialog(`<h2>Exportar</h2><p>${esc(S.p.name)} · ${paperDims().w} × ${paperDims().h} mm</p>
@@ -1035,12 +1055,12 @@ function exportDialog() {
   <div id="exMore"><h3>Capas</h3>${opt('scope', [['all', 'Todas juntas'], ['active', 'Capa activa'], ['each', 'Cada capa', 'por separado']])}
   <h3>Geometría</h3>${opt('geo', [['surf', 'Superficies', 'rellenos vectoriales'], ['plot', 'Plotter', 'rayado y orden optimizado']])}
   <h3>Resolución</h3>${opt('final', [['true', 'Máxima', S.p.prep.resFinal + ' px'], ['false', 'Vista previa', S.p.prep.res + ' px']])}
-  <div id="exDpi"><h3>PNG</h3>${opt('dpi', [['150', '150 ppp'], ['300', '300 ppp'], ['600', '600 ppp']])}</div></div>
+  <div id="exBez"><h3>Curvas (SVG)</h3>${opt('bez', [['false', 'Polilíneas', 'máxima compatibilidad'], ['true', 'Bézier', 'curvas suaves']])}</div><div id="exDpi"><h3>PNG</h3>${opt('dpi', [['150', '150 ppp'], ['300', '300 ppp'], ['600', '600 ppp']])}</div></div>
   <div class="prog" id="exProg" hidden><i></i></div>
   <div class="btns"><button class="btn pri" data-go="share">Compartir</button><button class="btn" data-go="save">Guardar</button><button class="btn q" data-x>Cerrar</button></div>
   <p class="note">SVG, PDF y DXF contienen solo geometría vectorial, en milímetros reales, sin imágenes incrustadas.</p>`, box => {
-    const upd = () => { $('#exMore', box).hidden = o.fmt === 'matvector'; $('#exDpi', box).hidden = o.fmt !== 'png'; };
-    $$('.opt', box).forEach(g => $$('button', g).forEach(b => b.onclick = () => { o[g.dataset.k] = g.dataset.k === 'final' ? b.dataset.v === 'true' : g.dataset.k === 'dpi' ? +b.dataset.v : b.dataset.v; $$('button', g).forEach(x => x.setAttribute('aria-pressed', x === b)); upd(); }));
+    const upd = () => { $('#exMore', box).hidden = o.fmt === 'matvector'; $('#exDpi', box).hidden = o.fmt !== 'png'; $('#exBez', box).hidden = o.fmt !== 'svg'; };
+    $$('.opt', box).forEach(g => $$('button', g).forEach(b => b.onclick = () => { o[g.dataset.k] = (g.dataset.k === 'final' || g.dataset.k === 'bez') ? b.dataset.v === 'true' : g.dataset.k === 'dpi' ? +b.dataset.v : b.dataset.v; $$('button', g).forEach(x => x.setAttribute('aria-pressed', x === b)); upd(); }));
     upd();
     $$('[data-go]', box).forEach(b => b.onclick = async () => { LS.set('exp', o); $$('[data-go]', box).forEach(x => x.disabled = true); try { await runExport(o, b.dataset.go === 'share', f => { const pg = $('#exProg', box); pg.hidden = false; $('i', pg).style.width = Math.round(f * 100) + '%'; }); closeDialog(); } catch (e) { console.error(e); toast('Error al exportar: ' + e.message, 4000); $$('[data-go]', box).forEach(x => x.disabled = false); } });
     $('[data-x]', box).onclick = closeDialog;
@@ -1060,7 +1080,7 @@ async function runExport(o, share, prog) {
     if (o.fmt === 'png' || (o.fmt !== 'dxf' && o.geo !== 'plot')) scene.background = null;
     const nm = base + (o.scope === 'all' ? '' : '_' + safeName(set[0].name)) + (o.geo === 'plot' ? '_plotter' : '');
     let blob;
-    if (o.fmt === 'svg') blob = new Blob([X.svg(scene)], { type: 'image/svg+xml' });
+    if (o.fmt === 'svg') { scene.bezier = !!o.bez; } if (o.fmt === 'svg') blob = new Blob([X.svg(scene)], { type: 'image/svg+xml' });
     else if (o.fmt === 'dxf') blob = new Blob([X.dxf(scene)], { type: 'application/dxf' });
     else if (o.fmt === 'pdf') blob = await X.pdf(scene);
     else if (o.fmt === 'png') { scene.background = '#ffffff'; blob = await X.png(scene, o.dpi); }
@@ -1132,7 +1152,7 @@ async function renderLib() {
   ps.insertAdjacentHTML('beforeend', `<h3>Instalar en el iPhone</h3><p class="note">Abre MAT VECTOR en Safari, toca Compartir y elige «Añadir a pantalla de inicio». Se abrirá a pantalla completa con su propio icono y funcionará sin conexión.</p>
   <h3>Unidades</h3><p class="note">Los parámetros de técnica se expresan en «u»: milésimas del ancho de la imagen, para que el resultado no dependa de la resolución. En Plotter todo se convierte a milímetros reales.</p>
   <h3>Privacidad</h3><p class="note">Las imágenes y proyectos se guardan solo en este dispositivo (IndexedDB). No hay servidores, cuentas ni suscripciones.</p>
-  <h3>Motor</h3><p class="note">MAT VECTOR ${VERSION} · Canny, Zhang-Suen, marching squares, k-means CIELAB, Voronoi ponderado (Lloyd), líneas de flujo por tensor de estructura, rayado por barrido poligonal, optimización de recorrido por vecino más próximo. Procesamiento en ${WK.w ? 'Web Worker' : 'hilo principal'}.</p>
+  <h3>Motor</h3><p class="note">MAT VECTOR ${VERSION} · Canny, Zhang-Suen, marching squares, k-means CIELAB, Voronoi ponderado (Lloyd), líneas de flujo por tensor de estructura, rayado por barrido poligonal, optimización de recorrido por vecino más próximo, oclusión entre capas. Procesamiento en ${WK.w ? 'Web Worker' : 'hilo principal'}.</p>
   <div class="btns"><button class="btn q" id="wipe">Borrar todos los datos locales</button></div>`);
   $('#wipe').onclick = async () => { if (!(await confirmDlg('Borrar datos', 'Se eliminarán todos los proyectos, presets y paletas de este dispositivo.', 'Borrar todo'))) return; for (const s of ['projects', 'blobs', 'presets', 'palettes']) await DB.clear(s); S.userPresets = []; S.palettes = []; S.p = null; toast('Datos eliminados'); renderLib(); };
 }
@@ -1214,7 +1234,9 @@ function updInfo() {
   let pa = 0, pt = 0, fa = 0; for (const L of S.p.layers) { if (!L.visible) continue; const g = S.geom.get(L.id); if (g) { pa += g.meta.paths; pt += g.meta.points; fa += g.meta.fills || 0; } }
   el.style.whiteSpace = 'pre'; el.textContent = `${fmtN(pa)} trazados${fa ? ' · ' + fmtN(fa) + ' superficies' : ''}\n${fmtN(pt)} puntos · ${(DOCW * mapping().k).toFixed(0)} × ${(S.docH * mapping().k).toFixed(0)} mm`;
 }
-$('#bUndo').onclick = undo; $('#bRedo').onclick = redo; $('#bExport').onclick = exportDialog;
+$('#bUndo').onclick = () => { if (lp.fired) { lp.fired = false; return; } undo(); }; $('#bRedo').onclick = redo;
+const lp = { t: 0, fired: false }; $('#bUndo').addEventListener('pointerdown', () => { lp.fired = false; clearTimeout(lp.t); lp.t = setTimeout(() => { lp.fired = true; historyDialog(); }, 550); });
+['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => $('#bUndo').addEventListener(ev, () => clearTimeout(lp.t))); $('#bExport').onclick = exportDialog;
 $('#pname').onchange = e => { if (!S.p) return; S.p.name = e.target.value.trim() || 'Proyecto'; markDirty(); };
 document.addEventListener('keydown', e => {
   if (e.target.matches('input,select,textarea')) return;
@@ -1234,7 +1256,9 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => draw
   applyTheme(); updUndo(); setView('home');
   S.userPresets = ((await DB.all('presets')) || []).sort((a, b) => (b.id > a.id ? 1 : -1));
   S.palettes = (await DB.all('palettes')) || [];
-  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) { try { navigator.serviceWorker.register('sw.js').catch(() => { }); } catch (e) { } }
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) { try {
+    navigator.serviceWorker.register('sw.js').then(reg => { reg.addEventListener('updatefound', () => { const nw = reg.installing; if (nw) nw.addEventListener('statechange', () => { if (nw.state === 'installed' && navigator.serviceWorker.controller) toast('Nueva versión instalada. Cierra y vuelve a abrir la app.', 5000); }); }); }).catch(() => { });
+  } catch (e) { } }
   window.MV = { S, setView, openTest, process, runExport, saveFile, applyPreset, SC, E, X, fitView, schedulePlot, exportJob };
 })();
 })();

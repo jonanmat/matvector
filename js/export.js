@@ -3,10 +3,22 @@
 'use strict';
 const f3 = v => (Math.round(v * 1000) / 1000).toString();
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
-function pathD(list, close) {
+/* polilínea → curvas Bézier cúbicas (Catmull-Rom centrípeta simplificada) */
+function bezD(p, close) {
+  const n = p.length >> 1; if (n < 3) return null;
+  const P = i => close ? [p[2 * ((i + n) % n)], p[2 * ((i + n) % n) + 1]] : [p[2 * Math.max(0, Math.min(n - 1, i))], p[2 * Math.max(0, Math.min(n - 1, i)) + 1]];
+  let d = 'M' + f3(p[0]) + ' ' + f3(p[1]); const m = close ? n : n - 1;
+  for (let i = 0; i < m; i++) {
+    const a = P(i - 1), b = P(i), c = P(i + 1), e = P(i + 2);
+    d += 'C' + f3(b[0] + (c[0] - a[0]) / 6) + ' ' + f3(b[1] + (c[1] - a[1]) / 6) + ' ' + f3(c[0] - (e[0] - b[0]) / 6) + ' ' + f3(c[1] - (e[1] - b[1]) / 6) + ' ' + f3(c[0]) + ' ' + f3(c[1]);
+  }
+  return close ? d + 'Z' : d;
+}
+function pathD(list, close, bez) {
   let d = '';
   for (const p of list) {
     if (p.length < 4) continue;
+    if (bez) { const b = bezD(p, close); if (b) { d += b; continue; } }
     d += 'M' + f3(p[0]) + ' ' + f3(p[1]);
     for (let i = 2; i < p.length; i += 2) d += 'L' + f3(p[i]) + ' ' + f3(p[i + 1]);
     if (close) d += 'Z';
@@ -25,11 +37,11 @@ function svg(scene) {
     for (const g of L.groups) {
       const col = g.color || L.color;
       if (g.fills && g.fills.length) {
-        const d = g.fills.map(f => pathD(f, true)).join('');
+        const d = g.fills.map(f => pathD(f, true, scene.bezier)).join('');
         if (d) o += `<path d="${d}" fill="${g.fillColor || col}" fill-rule="evenodd" stroke="none" data-grupo="${esc(g.name || '')}"/>\n`;
       }
       if (g.strokes && g.strokes.length) {
-        const d = pathD(g.strokes, false);
+        const d = pathD(g.strokes, false, scene.bezier);
         if (d) o += `<path d="${d}" fill="none" stroke="${col}" stroke-width="${f3(L.pen || .3)}" stroke-linecap="round" stroke-linejoin="round" data-grupo="${esc(g.name || '')}"/>\n`;
       }
     }

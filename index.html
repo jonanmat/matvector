@@ -20,12 +20,15 @@
    PICTURE: el dibujo vectorial, a sangre, ocupando todo el escenario.
    COLOUR and TYPE: blanco/negro/grises neutros, un único acento rojo SBB; Helvetica Neue en 4 tamaños.
    LAYOUT: retícula de 8 px, separadores de 1 px, paneles inferiores para uso con una mano. */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c0c0c);--ink:light-dark(#000000,#f2f2f2);--mute:light-dark(#6b6b6b,#8f8f8f);--line:light-dark(#dadada,#2a2a2a);--panel:light-dark(#f4f4f4,#151515);--stage:light-dark(#e7e7e5,#1b1b1b);--acc:#eb0000;--accInk:#ffffff;--sh:46vh;--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom)}
+:root{color-scheme:light dark;--bg:#ffffff;--ink:#000000;--mute:#6b6b6b;--line:#dadada;--panel:#f4f4f4;--stage:#e7e7e5;--acc:#eb0000;--accInk:#ffffff;--sh:46vh;--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0c0c0c;--ink:#f2f2f2;--mute:#8f8f8f;--line:#2a2a2a;--panel:#151515;--stage:#1b1b1b}}
+:root[data-theme=dark]{--bg:#0c0c0c;--ink:#f2f2f2;--mute:#8f8f8f;--line:#2a2a2a;--panel:#151515;--stage:#1b1b1b}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 "Helvetica Neue",Helvetica,Arial,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
 button,input,select{font:inherit;color:inherit}
+button,.ib,.chip,#cv,nav,.grab{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -35,7 +38,7 @@ button,input,select{font:inherit;color:inherit}
 header{display:flex;align-items:center;gap:4px;padding:calc(var(--st) + 4px) max(8px,env(safe-area-inset-right)) 4px max(12px,env(safe-area-inset-left));border-bottom:1px solid var(--line);background:var(--bg);z-index:20}
 .mark{font-weight:700;font-size:13px;letter-spacing:.01em;line-height:1;white-space:nowrap}
 .mark b{display:block}
-#pname{flex:1;margin:0 8px;border:0;background:none;font-weight:500;font-size:15px;padding:8px 4px;text-overflow:ellipsis;border-bottom:1px solid transparent}
+#pname{flex:1;margin:0 8px;border:0;background:none;font-weight:500;font-size:16px;padding:8px 4px;text-overflow:ellipsis;border-bottom:1px solid transparent}
 #pname:focus{outline:none;border-bottom-color:var(--ink)}
 .ib{width:44px;height:44px;display:inline-grid;place-items:center;border:0;background:none;padding:0;cursor:pointer;flex:none}
 .ib svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
@@ -288,7 +291,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;background:var(--bg);
 .lrow .nm small{color:var(--mute);font-size:11px;white-space:nowrap}
 .lrow .col{width:26px;height:26px;border:1px solid var(--line);position:relative;overflow:hidden}
 .lrow .col input{position:absolute;inset:-6px;width:40px;height:40px;opacity:0;cursor:pointer}
-.lrow select{border:0;background:var(--panel);font-size:14px;padding:8px 4px;-webkit-appearance:none;appearance:none;width:80px;text-align:center;border-radius:0}
+.lrow select{border:0;background:var(--panel);font-size:16px;padding:8px 4px;-webkit-appearance:none;appearance:none;width:80px;text-align:center;border-radius:0}
 .lrow.hid .nm{opacity:.45}
 </style>
 <div id="dlg" hidden role="dialog" aria-modal="true"><div class="box" id="dlgBox"></div></div>
