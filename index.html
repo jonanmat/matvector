@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>MAT VECTOR</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="Interpretación gráfica y vectorización de imágenes para dibujo y pen plotter (MATPLOT).">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c0c0c" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MAT VECTOR">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<style>
+/* VOICE: técnico, editorial, silencioso — la imagen manda.
+   IDEA: una lámina de dibujo técnico suiza; el lienzo es el papel, los controles son el margen.
+   PICTURE: el dibujo vectorial, a sangre, ocupando todo el escenario.
+   COLOUR and TYPE: blanco/negro/grises neutros, un único acento rojo SBB; Helvetica Neue en 4 tamaños.
+   LAYOUT: retícula de 8 px, separadores de 1 px, paneles inferiores para uso con una mano. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c0c0c);--ink:light-dark(#000000,#f2f2f2);--mute:light-dark(#6b6b6b,#8f8f8f);--line:light-dark(#dadada,#2a2a2a);--panel:light-dark(#f4f4f4,#151515);--stage:light-dark(#e7e7e5,#1b1b1b);--acc:#eb0000;--accInk:#ffffff;--sh:46vh;--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 "Helvetica Neue",Helvetica,Arial,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
+button,input,select{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{position:fixed;inset:0;display:grid;grid-template-rows:auto 1fr auto}
+header{display:flex;align-items:center;gap:4px;padding:calc(var(--st) + 4px) max(8px,env(safe-area-inset-right)) 4px max(12px,env(safe-area-inset-left));border-bottom:1px solid var(--line);background:var(--bg);z-index:20}
+.mark{font-weight:700;font-size:13px;letter-spacing:.01em;line-height:1;white-space:nowrap}
+.mark b{display:block}
+#pname{flex:1;margin:0 8px;border:0;background:none;font-weight:500;font-size:15px;padding:8px 4px;text-overflow:ellipsis;border-bottom:1px solid transparent}
+#pname:focus{outline:none;border-bottom-color:var(--ink)}
+.ib{width:44px;height:44px;display:inline-grid;place-items:center;border:0;background:none;padding:0;cursor:pointer;flex:none}
+.ib svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.ib:disabled{opacity:.3}
+.ib.on{color:var(--acc)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+main{position:relative;overflow:hidden}
+#stage{position:absolute;inset:0;background:var(--stage);touch-action:none}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+#busy{position:absolute;top:10px;left:12px;font-size:12px;color:var(--mute);display:flex;gap:8px;align-items:center;pointer-events:none}
+#busy i{width:8px;height:8px;background:var(--acc);display:inline-block;animation:bl 1s steps(2) infinite}
+@keyframes bl{50%{opacity:.15}}
+#info{position:absolute;top:10px;right:12px;font-size:12px;color:var(--mute);text-align:right;pointer-events:none;font-variant-numeric:tabular-nums}
+nav#tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--line);background:var(--bg);padding-bottom:var(--sb);z-index:20}
+nav#tabs button{border:0;background:none;padding:8px 0 6px;display:grid;justify-items:center;gap:3px;font-size:11px;color:var(--mute);position:relative;cursor:pointer;min-height:52px}
+nav#tabs svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+nav#tabs button[aria-current=page]{color:var(--ink)}
+nav#tabs button[aria-current=page]::before{content:"";position:absolute;top:-1px;left:25%;right:25%;height:2px;background:var(--acc)}
+nav#tabs button:disabled{opacity:.3}
+</style>
+<div id="app">
+<header>
+  <div class="mark"><b>MAT</b><b>VECTOR</b></div>
+  <input id="pname" aria-label="Nombre del proyecto" value="" placeholder="Sin proyecto" spellcheck="false">
+  <button class="ib" id="bUndo" aria-label="Deshacer" title="Deshacer"><svg><use href="#i-undo"/></svg></button>
+  <button class="ib" id="bRedo" aria-label="Rehacer" title="Rehacer"><svg><use href="#i-redo"/></svg></button>
+  <button class="ib" id="bExport" aria-label="Exportar" title="Exportar"><svg><use href="#i-share"/></svg></button>
+</header>
+<main id="main">
+  <section id="stage" aria-label="Lienzo">
+    <canvas id="cv"></canvas>
+    <div id="busy" hidden><i></i><span>Procesando</span></div>
+    <div id="info"></div>
+  </section>
+
+<style>
+#tools{position:absolute;left:8px;right:8px;bottom:calc(var(--sh) + 8px);display:flex;gap:6px;z-index:6;pointer-events:none;transition:bottom .22s ease;align-items:flex-end}
+#tools .grp{display:flex;background:var(--bg);border:1px solid var(--line);pointer-events:auto}
+#tools .grp+.grp{margin-left:auto}
+#tools .ib{width:42px;height:42px}
+#tools .ib[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#tools .del{pointer-events:auto;background:var(--acc);color:var(--accInk);border:0;height:44px;padding:0 14px;font-weight:600}
+#sheet{position:absolute;left:0;right:0;bottom:0;height:var(--sh);background:var(--bg);border-top:1px solid var(--line);z-index:7;display:flex;flex-direction:column;transition:height .22s ease}
+#sheet.drag{transition:none}
+.grab{height:22px;display:grid;place-items:center;cursor:grab;touch-action:none;flex:none}
+.grab::before{content:"";width:36px;height:3px;background:var(--line)}
+.seg{display:flex;border-bottom:1px solid var(--line);flex:none;overflow-x:auto;scrollbar-width:none}
+.seg::-webkit-scrollbar{display:none}
+.seg[hidden]{display:none}
+.seg button{flex:1 0 auto;border:0;background:none;padding:10px 14px 11px;font-size:14px;color:var(--mute);cursor:pointer;position:relative;white-space:nowrap;min-height:44px}
+.seg button[aria-selected=true]{color:var(--ink);font-weight:600}
+.seg button[aria-selected=true]::after{content:"";position:absolute;left:14px;right:14px;bottom:-1px;height:2px;background:var(--ink)}
+.body{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;padding:4px 16px calc(24px + var(--sb))}
+.pane[hidden]{display:none}
+h3{font-size:12px;font-weight:600;color:var(--mute);margin:18px 0 6px;letter-spacing:0;text-transform:none}
+h3:first-child{margin-top:10px}
+.row{padding:8px 0;border-bottom:1px solid var(--line)}
+.row .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;min-height:22px}
+.row label{font-size:14px}
+.row .val{width:72px;text-align:right;border:0;background:none;font-variant-numeric:tabular-nums;font-size:16px;padding:0}
+.row .val:focus{outline:none;border-bottom:1px solid var(--ink)}
+.row .unit{color:var(--mute);font-size:12px;margin-left:2px}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:30px;background:none;margin:2px 0 0;touch-action:pan-y}
+input[type=range]::-webkit-slider-runnable-track{height:1px;background:var(--ink)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-11px;background:var(--bg);border:1.5px solid var(--ink);border-radius:50%}
+input[type=range]:active::-webkit-slider-thumb{background:var(--acc);border-color:var(--acc)}
+input[type=range]::-moz-range-track{height:1px;background:var(--ink)}
+input[type=range]::-moz-range-thumb{width:20px;height:20px;background:var(--bg);border:1.5px solid var(--ink);border-radius:50%}
+.sel{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0;border-bottom:1px solid var(--line);min-height:52px}
+.sel select,.sel input[type=text],.sel input[type=number]{border:0;background:var(--panel);padding:10px 30px 10px 10px;font-size:16px;max-width:62%;border-radius:0;-webkit-appearance:none;appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--ink) 50%),linear-gradient(135deg,var(--ink) 50%,transparent 50%);background-position:calc(100% - 15px) 52%,calc(100% - 10px) 52%;background-size:5px 5px;background-repeat:no-repeat}
+.sel input[type=text],.sel input[type=number]{background-image:none;padding-right:10px;width:120px}
+.sw{position:relative;width:46px;height:26px;flex:none}
+.sw input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.sw span{position:absolute;inset:0;border:1.5px solid var(--ink);pointer-events:none}
+.sw span::after{content:"";position:absolute;top:3px;left:3px;width:17px;height:17px;background:var(--ink);transition:transform .15s}
+.sw input:checked+span{background:var(--ink)}
+.sw input:checked+span::after{transform:translateX(20px);background:var(--bg)}
+.chips{display:flex;gap:0;overflow-x:auto;margin:6px -16px 0;padding:0 16px;scroll-snap-type:x mandatory;scrollbar-width:none;border-bottom:1px solid var(--line)}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;scroll-snap-align:start;border:0;background:none;padding:10px 12px 12px;text-align:left;cursor:pointer;min-width:96px;border-right:1px solid var(--line)}
+.chip:first-child{border-left:1px solid var(--line)}
+.chip small{display:block;font-size:11px;color:var(--mute);font-variant-numeric:tabular-nums}
+.chip span{font-size:14px;font-weight:500;white-space:nowrap}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.chip[aria-pressed=true] small{color:var(--bg);opacity:.7}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.btn{min-height:44px;padding:0 16px;border:1px solid var(--ink);background:var(--bg);cursor:pointer;font-size:14px;display:inline-flex;align-items:center;gap:8px}
+.btn.pri{background:var(--ink);color:var(--bg)}
+.btn.acc{background:var(--acc);border-color:var(--acc);color:var(--accInk)}
+.btn.q{border-color:var(--line)}
+.btn svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.btn[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.btn:disabled{opacity:.35}
+.note{font-size:12px;color:var(--mute);margin:8px 0;line-height:1.45}
+.adv{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+.pal{display:flex;flex-wrap:wrap;gap:6px;padding:8px 0 10px;border-bottom:1px solid var(--line)}
+.pal .c{width:44px;display:grid;gap:2px;justify-items:center;font-size:10px;color:var(--mute);font-variant-numeric:tabular-nums;position:relative}
+.pal .c i{width:40px;height:40px;border:1px solid var(--line);display:block;cursor:pointer}
+.pal .c.off i{opacity:.2;background-image:linear-gradient(45deg,transparent 47%,var(--ink) 47% 53%,transparent 53%)!important}
+.pal .c input{position:absolute;width:40px;height:40px;opacity:0;top:0;left:2px}
+.tonal{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;height:28px;border:1px solid var(--line);margin:10px 0 2px}
+.curve{width:100%;height:96px;border:1px solid var(--line);margin:8px 0;display:block}
+</style>
+  <div id="tools" hidden>
+    <div class="grp" role="toolbar" aria-label="Herramientas">
+      <button class="ib" data-tool="pan" aria-label="Mover" title="Mover y ampliar"><svg><use href="#i-hand"/></svg></button>
+      <button class="ib" data-tool="mask" aria-label="Pincel de máscara" title="Máscara"><svg><use href="#i-brush"/></svg></button>
+      <button class="ib" data-tool="select" aria-label="Seleccionar trazos" title="Seleccionar"><svg><use href="#i-select"/></svg></button>
+      <button class="ib" data-tool="draw" aria-label="Dibujar a mano" title="Dibujar"><svg><use href="#i-pen"/></svg></button>
+    </div>
+    <button class="del" id="bDel" hidden>Eliminar</button>
+    <div class="grp">
+      <button class="ib" id="bBefore" aria-label="Mantener para ver el original" title="Antes / después"><svg><use href="#i-eye"/></svg></button>
+      <button class="ib" id="bSplit" aria-label="Comparación dividida" aria-pressed="false" title="Comparar"><svg><use href="#i-split"/></svg></button>
+      <button class="ib" id="bFit" aria-label="Ajustar a la pantalla" title="Ajustar"><svg><use href="#i-fit"/></svg></button>
+    </div>
+  </div>
+
+  <section id="sheet" hidden>
+    <div class="grab" id="grab" role="button" aria-label="Ampliar o reducir el panel" tabindex="0"></div>
+    <!-- ESTUDIO -->
+    <div class="seg" id="segStudio" role="tablist" data-for="studio">
+      <button role="tab" data-p="prep">Preparar</button>
+      <button role="tab" data-p="tech" aria-selected="true">Técnica</button>
+      <button role="tab" data-p="mask">Zonas</button>
+      <button role="tab" data-p="presets">Presets</button>
+    </div>
+    <div class="seg" id="segLayers" role="tablist" data-for="layers" hidden>
+      <button role="tab" data-p="layers" aria-selected="true">Capas</button>
+      <button role="tab" data-p="edit">Trazados</button>
+    </div>
+    <div class="seg" id="segPlot" role="tablist" data-for="plotter" hidden>
+      <button role="tab" data-p="paper" aria-selected="true">Papel</button>
+      <button role="tab" data-p="route">Recorrido</button>
+      <button role="tab" data-p="sim">Simulación</button>
+    </div>
+    <div class="body" id="sheetBody">
+      <div class="pane" id="p-prep" hidden></div>
+      <div class="pane" id="p-tech"></div>
+      <div class="pane" id="p-mask" hidden></div>
+      <div class="pane" id="p-presets" hidden></div>
+      <div class="pane" id="p-layers" hidden></div>
+      <div class="pane" id="p-edit" hidden></div>
+      <div class="pane" id="p-paper" hidden></div>
+      <div class="pane" id="p-route" hidden></div>
+      <div class="pane" id="p-sim" hidden></div>
+    </div>
+  </section>
+
+<style>
+.page{position:absolute;inset:0;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch;z-index:10;padding:0 max(16px,env(safe-area-inset-left)) calc(32px + var(--sb))}
+.page .wrap{max-width:860px;margin:0 auto}
+.hero{padding:28px 0 22px;border-bottom:1px solid var(--ink);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:end}
+.hero h1{font-size:clamp(40px,12vw,64px);line-height:.92;letter-spacing:-.035em;margin:0;font-weight:700}
+.hero p{margin:0;font-size:13px;color:var(--mute);max-width:16em;text-align:right}
+@media(max-width:600px){.hero{grid-template-columns:minmax(0,1fr)}.hero p{text-align:left;max-width:none}}
+.imp{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:1px solid var(--line)}
+.imp label{display:grid;gap:22px;padding:16px 12px 14px 0;cursor:pointer;border-right:1px solid var(--line);min-height:96px;align-content:space-between}
+.imp label+label{padding-left:12px}
+.imp label:last-child{border-right:0}
+.imp svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.imp span{font-size:15px;font-weight:500}
+.imp small{display:block;color:var(--mute);font-size:12px;font-weight:400}
+.imp input{position:absolute;width:1px;height:1px;opacity:0}
+.sec{display:flex;justify-content:space-between;align-items:baseline;margin:28px 0 0;padding-bottom:8px;border-bottom:1px solid var(--ink)}
+.sec h2{font-size:22px;margin:0;font-weight:700;letter-spacing:-.01em}
+.sec span{font-size:12px;color:var(--mute)}
+.list{list-style:none;margin:0;padding:0}
+.list li{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:14px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.list .th{width:64px;height:64px;background:var(--panel);object-fit:contain;display:block;border:1px solid var(--line)}
+.list b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.list small{color:var(--mute);font-size:12px}
+.empty{padding:22px 0;color:var(--mute);font-size:14px;border-bottom:1px solid var(--line)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin-top:12px}
+.grid button{background:var(--bg);border:0;padding:0 0 10px;text-align:left;cursor:pointer}
+.grid button canvas,.grid button img{width:100%;aspect-ratio:1;display:block;object-fit:contain;background:#fff}
+.grid button span{display:block;padding:8px 10px 0;font-size:13px;font-weight:500}
+.grid button small{display:block;padding:0 10px;font-size:11px;color:var(--mute)}
+.foot{margin-top:28px;font-size:12px;color:var(--mute);line-height:1.5}
+</style>
+  <section class="page" id="page-home" aria-label="Inicio">
+    <div class="wrap">
+      <div class="hero"><h1>MAT<br>VECTOR</h1><p>Interpretación gráfica y vectorización para dibujo manual y pen plotter.</p></div>
+      <div class="imp">
+        <label><svg><use href="#i-image"/></svg><span>Galería<small>Fotos del iPhone</small></span><input type="file" accept="image/*" data-imp></label>
+        <label><svg><use href="#i-camera"/></svg><span>Cámara<small>Nueva fotografía</small></span><input type="file" accept="image/*" capture="environment" data-imp></label>
+        <label><svg><use href="#i-folder"/></svg><span>Archivos<small>JPG PNG HEIC WebP SVG</small></span><input type="file" accept="image/*,.heic,.heif,.svg,.webp,.matvector,application/json" data-imp></label>
+      </div>
+      <div class="sec"><h2>Recientes</h2><span id="recCount"></span></div>
+      <ul class="list" id="recent"></ul>
+      <div class="sec"><h2>Imágenes de prueba</h2><span>Generadas en el dispositivo</span></div>
+      <div class="grid" id="tests"></div>
+      <p class="foot">Todo el procesamiento se realiza en este dispositivo. Las imágenes no se envían a ningún servidor.</p>
+    </div>
+  </section>
+
+  <section class="page" id="page-lib" hidden aria-label="Biblioteca">
+    <div class="wrap">
+      <div class="hero"><h1>Biblio&shy;teca</h1><p>Proyectos, técnicas guardadas, paletas de rotuladores y ajustes.</p></div>
+      <div class="seg" id="segLib" role="tablist" style="margin:0 -16px;padding:0 4px">
+        <button role="tab" data-p="lproj" aria-selected="true">Proyectos</button>
+        <button role="tab" data-p="lpre">Técnicas</button>
+        <button role="tab" data-p="lpal">Paletas</button>
+        <button role="tab" data-p="lset">Ajustes</button>
+      </div>
+      <div class="pane" id="p-lproj"></div>
+      <div class="pane" id="p-lpre" hidden></div>
+      <div class="pane" id="p-lpal" hidden></div>
+      <div class="pane" id="p-lset" hidden></div>
+    </div>
+  </section>
+</main>
+<nav id="tabs" aria-label="Navegación principal">
+  <button data-v="home" aria-current="page"><svg><use href="#i-home"/></svg>Inicio</button>
+  <button data-v="studio"><svg><use href="#i-studio"/></svg>Estudio</button>
+  <button data-v="layers"><svg><use href="#i-layers"/></svg>Capas</button>
+  <button data-v="plotter"><svg><use href="#i-plot"/></svg>Plotter</button>
+  <button data-v="lib"><svg><use href="#i-lib"/></svg>Biblioteca</button>
+</nav>
+</div>
+
+<style>
+#dlg{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.45);display:grid;align-items:end}
+#dlg[hidden]{display:none}
+#dlg .box{background:var(--bg);border-top:1px solid var(--ink);padding:18px 16px calc(18px + var(--sb));max-height:88vh;overflow:auto;width:100%;max-width:720px;margin:0 auto}
+#dlg h2{margin:0 0 6px;font-size:22px;letter-spacing:-.01em}
+#dlg p{margin:0 0 12px;color:var(--mute);font-size:14px}
+#dlg .tin{width:100%;border:0;border-bottom:1px solid var(--ink);background:none;font-size:18px;padding:10px 0;border-radius:0}
+#dlg .tin:focus{outline:none;border-bottom-color:var(--acc)}
+.opt{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:0;border-top:1px solid var(--line);border-left:1px solid var(--line);margin:6px 0 14px}
+.opt button{border:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--bg);padding:12px 10px;text-align:left;cursor:pointer;min-height:56px}
+.opt button small{display:block;color:var(--mute);font-size:11px}
+.opt button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.opt button[aria-pressed=true] small{color:var(--bg);opacity:.7}
+#toast{position:fixed;left:50%;bottom:calc(84px + var(--sb));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;font-size:14px;z-index:60;max-width:90vw;pointer-events:none;opacity:0;transition:opacity .2s}
+#toast.on{opacity:1}
+.prog{height:2px;background:var(--line);margin:12px 0;position:relative;overflow:hidden}
+.prog i{position:absolute;left:0;top:0;bottom:0;background:var(--acc);width:0;transition:width .2s}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-top:1px solid var(--line);margin-top:8px}
+.stats div{padding:10px 0 12px;border-bottom:1px solid var(--line)}
+.stats div:nth-child(odd){border-right:1px solid var(--line);padding-right:10px}
+.stats div:nth-child(even){padding-left:12px}
+.stats b{display:block;font-size:26px;font-weight:500;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stats small{font-size:12px;color:var(--mute)}
+.warn{border-left:2px solid var(--acc);padding:6px 0 6px 10px;margin:8px 0;font-size:13px}
+.lrow{display:grid;grid-template-columns:44px 44px 30px minmax(0,1fr) auto;align-items:center;gap:2px;border-bottom:1px solid var(--line);min-height:56px}
+.lrow.act{box-shadow:inset 3px 0 0 var(--acc)}
+.lrow .nm{padding:6px 6px;cursor:pointer;overflow:hidden}
+.lrow .nm b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:15px}
+.lrow .nm small{color:var(--mute);font-size:11px;white-space:nowrap}
+.lrow .col{width:26px;height:26px;border:1px solid var(--line);position:relative;overflow:hidden}
+.lrow .col input{position:absolute;inset:-6px;width:40px;height:40px;opacity:0;cursor:pointer}
+.lrow select{border:0;background:var(--panel);font-size:14px;padding:8px 4px;-webkit-appearance:none;appearance:none;width:80px;text-align:center;border-radius:0}
+.lrow.hid .nm{opacity:.45}
+</style>
+<div id="dlg" hidden role="dialog" aria-modal="true"><div class="box" id="dlgBox"></div></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></symbol>
+  <symbol id="i-studio" viewBox="0 0 24 24"><path d="M4 20 15 9l-0-0"/><path d="m13 7 4 4"/><path d="m15 5 2-2 4 4-2 2"/><path d="M4 20l1-4 3 3z"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 4 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></symbol>
+  <symbol id="i-plot" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16"/><path d="M3 8h18"/><path d="M12 8v6"/><path d="m10.5 14 1.5 3 1.5-3z"/></symbol>
+  <symbol id="i-lib" viewBox="0 0 24 24"><path d="M5 4v16M9 4v16"/><path d="m13 5 3.8-1 4 15.4-3.8 1z"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m8 7 4-4 4 4"/><path d="M5 12v8h14v-8"/></symbol>
+  <symbol id="i-hand" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/><path d="m9 6 3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></symbol>
+  <symbol id="i-brush" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16" stroke-dasharray="2 2"/><path d="M12 4a8 8 0 0 0 0 16" fill="currentColor" stroke="none" opacity=".25"/></symbol>
+  <symbol id="i-select" viewBox="0 0 24 24"><path d="M5 3l13 8-6 1.5L9 19z"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M3 21c3-1 4-4 7-6s5 0 8-3 2-6 2-6"/><circle cx="20" cy="6" r="1"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-eyeoff" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" opacity=".35"/><path d="M4 20 20 4"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" opacity=".35"/><path d="M8 11V8a4 4 0 0 1 7.5-2" opacity=".35"/></symbol>
+  <symbol id="i-split" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14"/><path d="M12 3v18"/><path d="M12 5h9v14h-9" fill="currentColor" stroke="none" opacity=".25"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16"/><path d="m3 17 5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.5"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 5h7l2 3h9v12H3z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12"/><path d="M4 16V4h12"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 4v16M17 4v16"/></symbol>
+  <symbol id="i-snow" viewBox="0 0 24 24"><path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></symbol>
+</svg>
+
+<script src="js/engine.js"></script>
+<script src="js/schema.js"></script>
+<script src="js/testimages.js"></script>
+<script src="js/export.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
