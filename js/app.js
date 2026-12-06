@@ -10,7 +10,7 @@ const deb = (f, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeo
 const dec = st => st >= 1 ? 0 : st >= .1 ? 1 : st >= .01 ? 2 : 3;
 const fmtN = n => Math.round(n).toLocaleString('es-ES');
 const clone = o => JSON.parse(JSON.stringify(o));
-const DOCW = 1000, VERSION = '1.1.0';
+const DOCW = 1000, VERSION = '1.2.0';
 const probe = document.createElement('i'); probe.style.cssText = 'position:absolute;width:0;height:0;visibility:hidden'; document.body.append(probe);
 const cssMemo = new Map(); let cssTheme = '';
 const css = v => { const t = (document.documentElement.getAttribute('data-theme') || '') + matchMedia('(prefers-color-scheme: dark)').matches; if (t !== cssTheme) { cssMemo.clear(); cssTheme = t; } if (!cssMemo.has(v)) { probe.style.color = `var(${v})`; cssMemo.set(v, getComputedStyle(probe).color || '#888'); } return cssMemo.get(v); };
@@ -243,7 +243,7 @@ function maskOverlay(L) {
 }
 function paintOverlay(L, m, x0, y0, x1, y1) {
   const { w } = L.mask, od = m.ovd.data, inv = L.mask.invert;
-  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = y * w + x, v = inv ? 255 - m.data[i] : m.data[i], o = 4 * i; od[o] = 235; od[o + 1] = 0; od[o + 2] = 0; od[o + 3] = v < 128 ? 110 : 0; }
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = y * w + x, v = inv ? 255 - m.data[i] : m.data[i], o = 4 * i; od[o] = 15; od[o + 1] = 5; od[o + 2] = 160; od[o + 3] = v < 128 ? 120 : 0; }
   m.ov.getContext('2d').putImageData(m.ovd, 0, 0, x0, y0, x1 - x0, y1 - y0);
 }
 function dab(L, dx, dy) {
@@ -456,13 +456,13 @@ function drawNow() {
   const A = active();
   if (A && S.view === 'studio' && (S.tool === 'mask' || S.panes.studio === 'mask') && A.mask) { const ov = maskOverlay(A); if (ov) { c.imageSmoothingEnabled = false; c.drawImage(ov, 0, 0, DOCW, H); c.imageSmoothingEnabled = true; } }
   if (S.sel.length) {
-    c.strokeStyle = '#eb0000'; c.fillStyle = 'rgba(235,0,0,.25)'; c.lineWidth = 2 / z;
+    c.strokeStyle = '#0F05A0'; c.fillStyle = 'rgba(15,5,160,.22)'; c.lineWidth = 2 / z;
     for (const s of S.sel) { const g = S.geom.get(s.lid); if (!g) continue; const gr = g.groups[s.gi]; if (!gr) continue; const p = new Path2D(); if (s.k === 's') { const q = gr.strokes[s.i]; p.moveTo(q[0], q[1]); for (let i = 2; i < q.length; i += 2) p.lineTo(q[i], q[i + 1]); c.stroke(p); } else { for (const r of gr.fills[s.i]) { p.moveTo(r[0], r[1]); for (let i = 2; i < r.length; i += 2) p.lineTo(r[i], r[i + 1]); p.closePath(); } c.fill(p, 'evenodd'); c.stroke(p); } }
   }
   if (S.drawing && S.drawing.length > 2) { c.strokeStyle = A ? A.color : '#000'; c.lineWidth = Math.max(penUnits(A ? A.pen : .3), minW); c.beginPath(); c.moveTo(S.drawing[0], S.drawing[1]); for (let i = 2; i < S.drawing.length; i += 2) c.lineTo(S.drawing[i], S.drawing[i + 1]); c.stroke(); }
   c.setTransform(D, 0, 0, D, 0, 0);
-  if (S.split && !S.before) { const sx = S.splitX * CW; c.fillStyle = '#eb0000'; c.fillRect(sx - 1, 0, 2, CH); c.fillRect(sx - 14, CH / 2 - 14, 28, 28); c.fillStyle = '#fff'; c.font = '600 11px Helvetica Neue,Helvetica,Arial'; c.textAlign = 'center'; c.fillText('A│B', sx, CH / 2 + 4); c.textAlign = 'left'; c.fillStyle = css('--ink'); c.fillText(S.snapA ? 'A · instantánea' : 'A · original', 12, 44); c.textAlign = 'right'; c.fillText('B · actual', CW - 12, 44); c.textAlign = 'left'; }
-  if (S.tool === 'mask' && S.view === 'studio' && hoverPt) { c.strokeStyle = '#eb0000'; c.lineWidth = 1; c.beginPath(); c.arc(hoverPt[0], hoverPt[1], S.brush.size / 2 * z, 0, Math.PI * 2); c.stroke(); }
+  if (S.split && !S.before) { const sx = S.splitX * CW; c.fillStyle = '#0F05A0'; c.fillRect(sx - 1, 0, 2, CH); c.fillRect(sx - 14, CH / 2 - 14, 28, 28); c.fillStyle = '#fff'; c.font = '600 11px Helvetica Neue,Helvetica,Arial'; c.textAlign = 'center'; c.fillText('A│B', sx, CH / 2 + 4); c.textAlign = 'left'; c.fillStyle = css('--ink'); c.fillText(S.snapA ? 'A · instantánea' : 'A · original', 12, 44); c.textAlign = 'right'; c.fillText('B · actual', CW - 12, 44); c.textAlign = 'left'; }
+  if (S.tool === 'mask' && S.view === 'studio' && hoverPt) { c.strokeStyle = '#0F05A0'; c.lineWidth = 1; c.beginPath(); c.arc(hoverPt[0], hoverPt[1], S.brush.size / 2 * z, 0, Math.PI * 2); c.stroke(); }
 }
 function editSrc() { const g = geomCanvas(S.p.prep.res); return S.editMode === 'crop' ? g.warp : g.rot; }
 function drawEdit() {
@@ -474,10 +474,10 @@ function drawEdit() {
     c.fillStyle = 'rgba(0,0,0,.55)'; c.beginPath(); c.rect(o0, o1, o2 - o0, o3 - o1); c.rect(a, b, e - a, f - b); c.fill('evenodd');
     c.strokeStyle = '#fff'; c.lineWidth = 1; c.strokeRect(a + .5, b + .5, e - a, f - b);
     c.strokeStyle = 'rgba(255,255,255,.5)'; for (let i = 1; i < 3; i++) { c.beginPath(); c.moveTo(a + (e - a) * i / 3, b); c.lineTo(a + (e - a) * i / 3, f); c.moveTo(a, b + (f - b) * i / 3); c.lineTo(e, b + (f - b) * i / 3); c.stroke(); }
-    c.fillStyle = '#eb0000'; for (const [hx, hy] of cropHandles()) c.fillRect(hx - 7, hy - 7, 14, 14);
+    c.fillStyle = '#0F05A0'; for (const [hx, hy] of cropHandles()) c.fillRect(hx - 7, hy - 7, 14, 14);
   } else {
     const pts = (q.persp || [[0, 0], [1, 0], [1, 1], [0, 1]]).map(([u, v]) => P(u, v));
-    c.strokeStyle = '#eb0000'; c.lineWidth = 1.5; c.beginPath(); pts.forEach(([u, v], i) => i ? c.lineTo(u, v) : c.moveTo(u, v)); c.closePath(); c.stroke();
+    c.strokeStyle = '#0F05A0'; c.lineWidth = 1.5; c.beginPath(); pts.forEach(([u, v], i) => i ? c.lineTo(u, v) : c.moveTo(u, v)); c.closePath(); c.stroke();
     c.fillStyle = '#fff'; for (const [u, v] of pts) { c.beginPath(); c.arc(u, v, 10, 0, Math.PI * 2); c.fill(); c.stroke(); }
   }
 }
@@ -621,9 +621,9 @@ function drawPlot() {
   c.lineCap = 'round'; c.lineJoin = 'round';
   if (S.sim && S.sim.on) drawSim(c, z);
   else for (const t of r.tools) { c.strokeStyle = t.color; c.lineWidth = Math.max(t.pen, .7 / z); c.stroke(t.p2d); }
-  if (P.showTravel && !(S.sim && S.sim.on)) { c.strokeStyle = 'rgba(235,0,0,.55)'; c.lineWidth = .6 / z; c.beginPath(); let px = 0, py = 0; for (const t of r.tools) for (const q of t.paths) { c.moveTo(px, py); c.lineTo(q[0], q[1]); px = q[q.length - 2]; py = q[q.length - 1]; } c.stroke(); }
-  if (P.showHeat && r.tinyPts) { c.strokeStyle = '#eb0000'; c.lineWidth = 1 / z; c.beginPath(); for (let i = 0; i < r.tinyPts.length; i += 2) { c.moveTo(r.tinyPts[i] + 2.5 / z, r.tinyPts[i + 1]); c.arc(r.tinyPts[i], r.tinyPts[i + 1], 2.5 / z, 0, Math.PI * 2); } c.stroke(); }
-  if (P.showHeat) { const H = r.heat; for (let j = 0; j < H.rows; j++) for (let i = 0; i < H.cols; i++) { const v = H.data[j * H.cols + i]; if (v > .9) { c.fillStyle = `rgba(235,0,0,${clamp((v - .9) * .5, .12, .6)})`; c.fillRect(i * H.cell, j * H.cell, H.cell, H.cell); } } }
+  if (P.showTravel && !(S.sim && S.sim.on)) { c.strokeStyle = 'rgba(15,5,160,.6)'; c.lineWidth = .6 / z; c.beginPath(); let px = 0, py = 0; for (const t of r.tools) for (const q of t.paths) { c.moveTo(px, py); c.lineTo(q[0], q[1]); px = q[q.length - 2]; py = q[q.length - 1]; } c.stroke(); }
+  if (P.showHeat && r.tinyPts) { c.strokeStyle = '#0F05A0'; c.lineWidth = 1 / z; c.beginPath(); for (let i = 0; i < r.tinyPts.length; i += 2) { c.moveTo(r.tinyPts[i] + 2.5 / z, r.tinyPts[i + 1]); c.arc(r.tinyPts[i], r.tinyPts[i + 1], 2.5 / z, 0, Math.PI * 2); } c.stroke(); }
+  if (P.showHeat) { const H = r.heat; for (let j = 0; j < H.rows; j++) for (let i = 0; i < H.cols; i++) { const v = H.data[j * H.cols + i]; if (v > .9) { c.fillStyle = `rgba(15,5,160,${clamp((v - .9) * .5, .12, .6)})`; c.fillRect(i * H.cell, j * H.cell, H.cell, H.cell); } } }
 }
 function buildSim() {
   stopSim(); const r = S.plot; if (!r) return; const P = S.p.paper, list = []; let t = 0, x = 0, y = 0;
@@ -656,7 +656,7 @@ function drawSim(c, z) {
       c.stroke();
     } else { const pv = s.list[idx - 1], sx = pv ? pv.q[pv.q.length - 2] : 0, sy = pv ? pv.q[pv.q.length - 1] : 0, st = pv ? pv.t1 : 0, f = clamp((s.t - st) / Math.max(1e-6, it.t0 - st), 0, 1); hx = sx + (q[0] - sx) * f; hy = sy + (q[1] - sy) * f; }
   } else if (s.list.length) { const l = s.list[s.list.length - 1].q; hx = l[l.length - 2]; hy = l[l.length - 1]; }
-  c.strokeStyle = '#eb0000'; c.lineWidth = 1.2 / z; c.beginPath(); c.arc(hx, hy, 4 / z, 0, Math.PI * 2); c.moveTo(hx - 9 / z, hy); c.lineTo(hx + 9 / z, hy); c.moveTo(hx, hy - 9 / z); c.lineTo(hx, hy + 9 / z); c.stroke();
+  c.strokeStyle = '#0F05A0'; c.lineWidth = 1.2 / z; c.beginPath(); c.arc(hx, hy, 4 / z, 0, Math.PI * 2); c.moveTo(hx - 9 / z, hy); c.lineTo(hx + 9 / z, hy); c.moveTo(hx, hy - 9 / z); c.lineTo(hx, hy + 9 / z); c.stroke();
 }
 const fmtT = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), ss = s % 60; return (h ? h + ' h ' : '') + (h || m ? String(m).padStart(h ? 2 : 1, '0') + ' min ' : '') + String(ss).padStart(2, '0') + ' s'; };
 

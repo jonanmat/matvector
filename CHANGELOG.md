@@ -1,5 +1,16 @@
 # Cambios
 
+## 1.2.0 · diseño Stadt Zürich
+- Paleta de la identidad de Stadt Zürich: negro, blanco y **Züriblau (#0F05A0)** como único acento, sustituyendo al rojo. En modo oscuro el acento se aclara (#AAA5FF) para mantener el contraste en textos e indicadores.
+- Tipografía Helvetica Neue (con Arial como respaldo, igual que en la oficina de la ciudad): títulos en negrita pesada con interletraje cerrado, textos en Roman/Medium.
+- Contraste más alto: texto secundario más oscuro, separadores negros en cabecera, pestañas y paneles, y subtítulos en negro.
+- **Botones claros**: 48 px de alto y texto en negrita. Principal: Züriblau con texto blanco. Secundario: contorno azul. Terciario: gris neutro. Acción irreversible: negro.
+- Barra de herramientas con **icono y texto** (Mover, Zonas, Elegir, Dibujar, Original, Comparar, Ajustar).
+- Inicio con franja Züriblau a sangre e importación en tres botones grandes: Galería destacada, Cámara y Archivos.
+- Deslizadores con mando grande en azul, interruptores azules, opciones seleccionadas en azul con texto blanco.
+- Icono nuevo: dibujo rayado en blanco sobre Züriblau.
+- Superposiciones del lienzo en azul: máscara, selección, recorte, perspectiva, simulación y mapa de densidad.
+
 ## 1.1.0 · auditoría
 **Compatibilidad con iPhone**
 - Los colores del tema ya no usan `light-dark()`, que solo funciona desde Safari 17.5. Ahora se definen con `prefers-color-scheme`, así que los colores se ven bien también en versiones anteriores de iOS.

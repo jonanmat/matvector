@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="description" content="Interpretación gráfica y vectorización de imágenes para dibujo y pen plotter (MATPLOT).">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0c0c0c" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#0b0b10" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -18,15 +18,15 @@
 /* VOICE: técnico, editorial, silencioso — la imagen manda.
    IDEA: una lámina de dibujo técnico suiza; el lienzo es el papel, los controles son el margen.
    PICTURE: el dibujo vectorial, a sangre, ocupando todo el escenario.
-   COLOUR and TYPE: blanco/negro/grises neutros, un único acento rojo SBB; Helvetica Neue en 4 tamaños.
+   COLOUR and TYPE: identidad Stadt Zürich: blanco, negro y Züriblau (#0F05A0) como único acento; Helvetica Neue (Arial de respaldo), títulos en negrita pesada.
    LAYOUT: retícula de 8 px, separadores de 1 px, paneles inferiores para uso con una mano. */
-:root{color-scheme:light dark;--bg:#ffffff;--ink:#000000;--mute:#6b6b6b;--line:#dadada;--panel:#f4f4f4;--stage:#e7e7e5;--acc:#eb0000;--accInk:#ffffff;--sh:46vh;--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom)}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0c0c0c;--ink:#f2f2f2;--mute:#8f8f8f;--line:#2a2a2a;--panel:#151515;--stage:#1b1b1b}}
-:root[data-theme=dark]{--bg:#0c0c0c;--ink:#f2f2f2;--mute:#8f8f8f;--line:#2a2a2a;--panel:#151515;--stage:#1b1b1b}
+:root{color-scheme:light dark;--bg:#ffffff;--ink:#000000;--mute:#4f4f4f;--line:#c9c9c9;--panel:#efeff2;--stage:#e4e4e8;--acc:#0F05A0;--accTx:#0F05A0;--accSoft:#e8e7f7;--accInk:#ffffff;--sh:46vh;--st:env(safe-area-inset-top);--sb:env(safe-area-inset-bottom)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0b0b10;--ink:#ffffff;--mute:#b0b0b8;--line:#3a3a44;--panel:#1b1b23;--stage:#16161c;--accTx:#aaa5ff;--accSoft:#1d1947}}
+:root[data-theme=dark]{--bg:#0b0b10;--ink:#ffffff;--mute:#b0b0b8;--line:#3a3a44;--panel:#1b1b23;--stage:#16161c;--accTx:#aaa5ff;--accSoft:#1d1947}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
-html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 "Helvetica Neue",Helvetica,Arial,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Helvetica Neue","Helvetica Neue LT Pro",Helvetica,Arial,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
 button,input,select{font:inherit;color:inherit}
 button,.ib,.chip,#cv,nav,.grab{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -144,16 +144,16 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;background:var(--bg);
 </style>
   <div id="tools" hidden>
     <div class="grp" role="toolbar" aria-label="Herramientas">
-      <button class="ib" data-tool="pan" aria-label="Mover" title="Mover y ampliar"><svg><use href="#i-hand"/></svg></button>
-      <button class="ib" data-tool="mask" aria-label="Pincel de máscara" title="Máscara"><svg><use href="#i-brush"/></svg></button>
-      <button class="ib" data-tool="select" aria-label="Seleccionar trazos" title="Seleccionar"><svg><use href="#i-select"/></svg></button>
-      <button class="ib" data-tool="draw" aria-label="Dibujar a mano" title="Dibujar"><svg><use href="#i-pen"/></svg></button>
+      <button class="ib" data-tool="pan" aria-label="Mover" title="Mover y ampliar"><svg><use href="#i-hand"/></svg><span>Mover</span></button>
+      <button class="ib" data-tool="mask" aria-label="Pincel de máscara" title="Máscara"><svg><use href="#i-brush"/></svg><span>Zonas</span></button>
+      <button class="ib" data-tool="select" aria-label="Seleccionar trazos" title="Seleccionar"><svg><use href="#i-select"/></svg><span>Elegir</span></button>
+      <button class="ib" data-tool="draw" aria-label="Dibujar a mano" title="Dibujar"><svg><use href="#i-pen"/></svg><span>Dibujar</span></button>
     </div>
     <button class="del" id="bDel" hidden>Eliminar</button>
     <div class="grp">
-      <button class="ib" id="bBefore" aria-label="Mantener para ver el original" title="Antes / después"><svg><use href="#i-eye"/></svg></button>
-      <button class="ib" id="bSplit" aria-label="Comparación dividida" aria-pressed="false" title="Comparar"><svg><use href="#i-split"/></svg></button>
-      <button class="ib" id="bFit" aria-label="Ajustar a la pantalla" title="Ajustar"><svg><use href="#i-fit"/></svg></button>
+      <button class="ib" id="bBefore" aria-label="Mantener para ver el original" title="Antes / después"><svg><use href="#i-eye"/></svg><span>Original</span></button>
+      <button class="ib" id="bSplit" aria-label="Comparación dividida" aria-pressed="false" title="Comparar"><svg><use href="#i-split"/></svg><span>Comparar</span></button>
+      <button class="ib" id="bFit" aria-label="Ajustar a la pantalla" title="Ajustar"><svg><use href="#i-fit"/></svg><span>Ajustar</span></button>
     </div>
   </div>
 
@@ -293,6 +293,94 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;background:var(--bg);
 .lrow .col input{position:absolute;inset:-6px;width:40px;height:40px;opacity:0;cursor:pointer}
 .lrow select{border:0;background:var(--panel);font-size:16px;padding:8px 4px;-webkit-appearance:none;appearance:none;width:80px;text-align:center;border-radius:0}
 .lrow.hid .nm{opacity:.45}
+</style>
+
+<style>
+/* ===== Identidad Stadt Zürich: Helvetica Neue, negro/blanco y Züriblau; contraste alto y botones con texto ===== */
+.mark{font-size:14px;font-weight:800;letter-spacing:-.01em;color:var(--accTx)}
+header{border-bottom:1px solid var(--ink)}
+.ib.on{color:var(--accTx)}
+:focus-visible{outline:3px solid var(--accTx);outline-offset:-3px}
+#busy{font-weight:600;color:var(--ink)}
+#info{color:var(--ink);font-weight:500}
+nav#tabs{border-top:1px solid var(--ink)}
+nav#tabs button{color:var(--mute);font-weight:500}
+nav#tabs button[aria-current=page]{color:var(--accTx);font-weight:700}
+nav#tabs button[aria-current=page]::before{left:18%;right:18%;height:3px;top:-1px;background:var(--accTx)}
+#tools .grp{border:1px solid var(--ink);background:var(--bg)}
+#tools .ib{width:48px;height:54px;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+#tools .ib svg{width:20px;height:20px}
+#tools .ib span{font-size:10px;font-weight:600;line-height:1;letter-spacing:0}
+#tools .ib[aria-pressed=true]{background:var(--acc);color:#fff}
+#tools .del{background:var(--ink);color:var(--bg);height:54px;font-size:15px;font-weight:700;padding:0 16px}
+#sheet{border-top:1px solid var(--ink)}
+.grab::before{width:44px;height:4px;background:var(--ink);opacity:.35}
+.seg{border-bottom:1px solid var(--ink)}
+.seg button{color:var(--mute);font-weight:500;font-size:15px}
+.seg button[aria-selected=true]{color:var(--ink);font-weight:700}
+.seg button[aria-selected=true]::after{height:3px;background:var(--accTx);left:10px;right:10px}
+h3{font-size:14px;font-weight:700;color:var(--ink);margin:22px 0 4px}
+.row label,.sel label{font-size:15px;font-weight:500}
+.row .val{font-weight:700;color:var(--ink)}
+input[type=range]::-webkit-slider-runnable-track{height:2px;background:var(--ink)}
+input[type=range]::-webkit-slider-thumb{width:26px;height:26px;margin-top:-12px;background:var(--accTx);border:3px solid var(--bg);box-shadow:0 0 0 1.5px var(--accTx)}
+input[type=range]:active::-webkit-slider-thumb{transform:scale(1.12)}
+input[type=range]::-moz-range-track{height:2px;background:var(--ink)}
+input[type=range]::-moz-range-thumb{width:22px;height:22px;background:var(--accTx);border:3px solid var(--bg)}
+.sel select,.sel input[type=text],.sel input[type=number]{background-color:var(--panel);font-weight:600;border:1px solid var(--line)}
+.sw span{border:2px solid var(--ink)}
+.sw input:checked+span{background:var(--acc);border-color:var(--acc)}
+.sw input:checked+span::after{background:#fff}
+.chips{border-bottom:1px solid var(--ink)}
+.chip{border-right:1px solid var(--line)}
+.chip span{font-weight:600}
+.chip[aria-pressed=true]{background:var(--acc);color:#fff}
+.chip[aria-pressed=true] small{color:#fff;opacity:.8}
+.btn{min-height:48px;padding:0 18px;border:2px solid var(--accTx);color:var(--accTx);background:var(--bg);font-size:15px;font-weight:700;letter-spacing:0}
+.btn svg{width:20px;height:20px;stroke-width:2}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.q{background:var(--panel);border-color:var(--panel);color:var(--ink)}
+.btn.acc{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.btn[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn:active{transform:translateY(1px)}
+.note{font-size:13px;color:var(--mute)}
+.adv{font-weight:600}
+.warn{border-left:4px solid var(--accTx);background:var(--accSoft);padding:10px 12px;font-weight:500;font-size:14px}
+.lrow{border-bottom:1px solid var(--line)}
+.lrow.act{box-shadow:inset 4px 0 0 var(--accTx);background:var(--accSoft)}
+.lrow .nm b{font-weight:700}
+.lrow select{font-weight:600;background-color:var(--bg);border:1px solid var(--line)}
+.stats{border-top:1px solid var(--ink)}
+.stats b{font-weight:700;font-size:28px}
+.prog i{background:var(--acc)}
+#toast{background:var(--ink);color:var(--bg);font-weight:600}
+#dlg .box{border-top:4px solid var(--acc)}
+#dlg h2{font-size:26px;font-weight:800;letter-spacing:-.02em}
+#dlg .tin{border-bottom:2px solid var(--ink)}
+#dlg .tin:focus{border-bottom-color:var(--accTx)}
+.opt{border-color:var(--ink)}
+.opt button{font-weight:600}
+.opt button[aria-pressed=true]{background:var(--acc);color:#fff}
+.opt button[aria-pressed=true] small{color:#fff;opacity:.85}
+/* Inicio y Biblioteca */
+.page{padding-top:0}
+.hero{background:var(--acc);color:#fff;margin:0 calc(-1 * max(16px,env(safe-area-inset-left)));padding:34px max(16px,env(safe-area-inset-left)) 26px;border-bottom:0}
+.hero h1{font-weight:800;letter-spacing:-.04em;color:#fff}
+.hero p{color:#fff;opacity:.9;font-size:14px;font-weight:500}
+.imp{gap:8px;border:0;margin-top:16px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.imp label,.imp label+label{border:2px solid var(--accTx);padding:14px 12px;min-height:104px;color:var(--accTx);background:var(--bg)}
+.imp label:first-child{background:var(--acc);border-color:var(--acc);color:#fff}
+.imp label:first-child small{color:#fff;opacity:.85}
+.imp span{font-weight:700;font-size:16px}
+.imp svg{stroke-width:1.8}
+.imp label:focus-within{outline:3px solid var(--accTx);outline-offset:2px}
+.sec{border-bottom:2px solid var(--ink);margin-top:32px}
+.sec h2{font-size:24px;font-weight:800;letter-spacing:-.02em}
+.list li{border-bottom:1px solid var(--line)}
+.list b{font-weight:700}
+.grid{background:var(--ink);border-color:var(--ink)}
+.grid button span{font-weight:700;font-size:14px}
+#segLib{border-bottom:1px solid var(--ink)}
 </style>
 <div id="dlg" hidden role="dialog" aria-modal="true"><div class="box" id="dlgBox"></div></div>
 <div id="toast" role="status" aria-live="polite"></div>
