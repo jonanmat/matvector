@@ -33,7 +33,8 @@ function svg(scene) {
   o += `<title>${esc(scene.title || 'MAT VECTOR')}</title>\n<metadata>${esc(JSON.stringify(scene.meta || {}))}</metadata>\n`;
   if (scene.background) o += `<rect width="${f3(w)}" height="${f3(h)}" fill="${scene.background}"/>\n`;
   scene.layers.forEach((L, li) => {
-    o += `<g id="capa-${li + 1}" inkscape:groupmode="layer" inkscape:label="${esc(L.name)}">\n`;
+    const op = L.style && L.style.alpha < 1 ? ` opacity="${L.style.alpha}"` : '';
+    o += `<g id="capa-${li + 1}" inkscape:groupmode="layer" inkscape:label="${esc(L.name)}"${L.tool ? ` data-herramienta="${esc(L.tool)}"` : ''}${op}>\n`;
     for (const g of L.groups) {
       const col = g.color || L.color;
       if (g.fills && g.fills.length) {
@@ -128,6 +129,30 @@ async function pdf(scene) {
   push(x + `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R /Info 5 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
   return new Blob(chunks, { type: 'application/pdf' });
 }
+/* textura de herramienta: patrón de grano (papel/mina/tinta) en el color de la herramienta */
+const INK = new Map();
+function inkTile(color, type, grain) {
+  const key = color + '|' + type + '|' + grain; if (INK.has(key)) return INK.get(key);
+  const N = 128, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d'), id = x.createImageData(N, N), d = id.data;
+  const n = parseInt(String(color).replace('#', ''), 16), R = n >> 16 & 255, Gc = n >> 8 & 255, B = n & 255;
+  let s = 1234567; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const g = 16, grid = new Float32Array(g * g); for (let i = 0; i < grid.length; i++) grid[i] = rnd();
+  const vn = (u, v) => { const x0 = Math.floor(u) % g, y0 = Math.floor(v) % g, fx = u - Math.floor(u), fy = v - Math.floor(v), x1 = (x0 + 1) % g, y1 = (y0 + 1) % g; const a = grid[y0 * g + x0], b = grid[y0 * g + x1], cc = grid[y1 * g + x0], dd = grid[y1 * g + x1]; return (a * (1 - fx) + b * fx) * (1 - fy) + (cc * (1 - fx) + dd * fx) * fy; };
+  for (let y = 0; y < N; y++) for (let xx = 0; xx < N; xx++) {
+    let a;
+    if (type === 'boli') a = rnd() < grain * .22 ? .35 : 1 - rnd() * grain * .3;
+    else { const tooth = vn(xx / 8, y / 8) * .55 + vn(xx / 3 + 7, y / 3 + 3) * .3 + rnd() * .35, streak = (type === 'portaminas' || type === 'lapiz') ? vn((xx + y * .35) / 2, 0) * .25 : 0; a = 1 - grain * Math.min(1, Math.max(0, tooth + streak - .25) * 1.25); }
+    const o = 4 * (y * N + xx); d[o] = R; d[o + 1] = Gc; d[o + 2] = B; d[o + 3] = Math.round(Math.max(0, Math.min(1, a)) * 255);
+  }
+  x.putImageData(id, 0, 0); INK.set(key, c); return c;
+}
+/* devuelve el estilo de relleno/trazo; unitMM = milímetros por unidad del contexto */
+function inkPaint(ctx, color, st, unitMM) {
+  if (!st || !(st.grain > 0)) return color;
+  const p = ctx.createPattern(inkTile(color, st.type, st.grain), 'repeat'), s = .12 / (unitMM || 1);
+  try { if (p.setTransform) p.setTransform(new DOMMatrix([s, 0, 0, s, 0, 0])); } catch (e) { }
+  return p;
+}
 /* PNG de alta resolución (raster solo para visualización; el vector va en SVG/PDF/DXF) */
 async function png(scene, dpi) {
   const { w, h } = scene.paper; let s = dpi / 25.4; const maxPx = 16e6;
@@ -136,16 +161,18 @@ async function png(scene, dpi) {
   const x = c.getContext('2d'); x.fillStyle = scene.background || '#ffffff'; x.fillRect(0, 0, c.width, c.height);
   x.setTransform(s, 0, 0, s, 0, 0); x.lineCap = 'round'; x.lineJoin = 'round';
   for (const L of scene.layers) for (const g of L.groups) {
-    const col = g.color || L.color;
-    if (g.fills && g.fills.length) { const p = new Path2D(); for (const f of g.fills) for (const r of f) { p.moveTo(r[0], r[1]); for (let i = 2; i < r.length; i += 2) p.lineTo(r[i], r[i + 1]); p.closePath(); } x.fillStyle = g.fillColor || col; x.fill(p, 'evenodd'); }
-    if (g.strokes && g.strokes.length) { const p = new Path2D(); for (const q of g.strokes) { p.moveTo(q[0], q[1]); for (let i = 2; i < q.length; i += 2) p.lineTo(q[i], q[i + 1]); } x.strokeStyle = col; x.lineWidth = L.pen || .3; x.stroke(p); }
+    const col = g.color || L.color, st = L.style;
+    x.globalAlpha = st ? st.alpha : 1; x.globalCompositeOperation = st ? st.blend : 'source-over';
+    if (g.fills && g.fills.length) { const p = new Path2D(); for (const f of g.fills) for (const r of f) { p.moveTo(r[0], r[1]); for (let i = 2; i < r.length; i += 2) p.lineTo(r[i], r[i + 1]); p.closePath(); } x.fillStyle = inkPaint(x, g.fillColor || col, st, 1); x.fill(p, 'evenodd'); }
+    if (g.strokes && g.strokes.length) { const p = new Path2D(); for (const q of g.strokes) { p.moveTo(q[0], q[1]); for (let i = 2; i < q.length; i += 2) p.lineTo(q[i], q[i + 1]); } x.strokeStyle = inkPaint(x, col, st, 1); x.lineWidth = L.pen || .3; x.stroke(p); }
+    x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
   }
   return await new Promise(r => c.toBlob(r, 'image/png'));
 }
 function geometryJSON(scene, extra) {
   const r = v => Math.round(v * 1000) / 1000;
   return JSON.stringify(Object.assign({ format: 'matvector.geometry', version: 1, units: 'mm', paper: scene.paper, title: scene.title, meta: scene.meta,
-    layers: scene.layers.map(L => ({ name: L.name, color: L.color, pen: L.pen, groups: L.groups.map(g => ({ name: g.name, color: g.color || L.color, fillColor: g.fillColor, strokes: (g.strokes || []).map(p => Array.from(p, r)), fills: (g.fills || []).map(f => f.map(q => Array.from(q, r))) })) })) }, extra || {}));
+    layers: scene.layers.map(L => ({ name: L.name, color: L.color, pen: L.pen, tool: L.tool || null, groups: L.groups.map(g => ({ name: g.name, color: g.color || L.color, fillColor: g.fillColor, strokes: (g.strokes || []).map(p => Array.from(p, r)), fills: (g.fills || []).map(f => f.map(q => Array.from(q, r))) })) })) }, extra || {}));
 }
 /* ZIP sin compresión (store) */
 const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
@@ -168,5 +195,5 @@ async function zip(files) {
   end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true); end.setUint32(12, csize, true); end.setUint32(16, off, true);
   return new Blob([...parts, ...cen, new Uint8Array(end.buffer)], { type: 'application/zip' });
 }
-G.MVExport = { svg, dxf, pdf, png, geometryJSON, zip, crc32 };
+G.MVExport = { svg, dxf, pdf, png, geometryJSON, zip, crc32, inkPaint, inkTile };
 })(typeof self !== 'undefined' ? self : globalThis);

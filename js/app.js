@@ -1,7 +1,7 @@
 /* MAT VECTOR — app.js: interfaz, estado, proyectos, lienzo, plotter y exportación */
 (() => {
 'use strict';
-const E = MVEngine, SC = MVSchema, X = MVExport, TI = MVTest;
+const E = MVEngine, SC = MVSchema, X = MVExport, TI = MVTest, CAT = MVCatalog;
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-5);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -10,7 +10,7 @@ const deb = (f, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeo
 const dec = st => st >= 1 ? 0 : st >= .1 ? 1 : st >= .01 ? 2 : 3;
 const fmtN = n => Math.round(n).toLocaleString('es-ES');
 const clone = o => JSON.parse(JSON.stringify(o));
-const DOCW = 1000, VERSION = '1.3.0';
+const DOCW = 1000, VERSION = '1.4.0';
 const probe = document.createElement('i'); probe.style.cssText = 'position:absolute;width:0;height:0;visibility:hidden'; document.body.append(probe);
 const cssMemo = new Map(); let cssTheme = '';
 const css = v => { const t = (document.documentElement.getAttribute('data-theme') || '') + matchMedia('(prefers-color-scheme: dark)').matches; if (t !== cssTheme) { cssMemo.clear(); cssTheme = t; } if (!cssMemo.has(v)) { probe.style.color = `var(${v})`; cssMemo.set(v, getComputedStyle(probe).color || '#888'); } return cssMemo.get(v); };
@@ -425,14 +425,30 @@ function fitView(force) {
 }
 const VT = () => S.editMode ? (S.vts.edit || (S.vts.edit = { z: 1, x: 0, y: 0 })) : S.view === 'plotter' ? (S.vts.plot || (fitView(), S.vts.plot)) : (S.vts.doc || (S.vts.doc = fitRect(DOCW, S.docH)));
 function penUnits(pen) { return pen / mapping().k; }
+/* estilo de la herramienta física de la capa (textura, transparencia, mezcla) */
+function toolType(L) { const m = L && L.tool && CAT.byId(L.tool.id); return m ? m.type : (L && L.ttype) || 'fineliner'; }
+function styleOf(L) { if (S.settings.texture === false) return null; const t = toolType(L), d = CAT.TYPES[t]; return d ? { type: t, alpha: d.alpha, blend: d.blend, grain: d.grain } : null; }
+function toolLabel(L) { if (L.tool) { const m = CAT.byId(L.tool.id); if (m) return m.brand + ' ' + m.model + (L.tool.n ? ' · ' + L.tool.n : ''); } return (CAT.TYPES[toolType(L)] || {}).l || ''; }
+function styleForColor(hex) {
+  hex = (hex || '').toLowerCase();
+  for (const L of S.p.layers) { if (!L.visible) continue; if ((L.color || '').toLowerCase() === hex) return styleOf(L); const m = L.tool && CAT.byId(L.tool.id); if (m && m.colors.some(c => c.h === hex)) return styleOf(L); }
+  return styleOf(null);
+}
+function nameForColor(hex) {
+  hex = (hex || '').toLowerCase();
+  for (const L of S.p.layers) { const m = L.tool && CAT.byId(L.tool.id); if (m) { const c = m.colors.find(c => c.h === hex); if (c) return m.brand + ' ' + m.model + ' · ' + c.n; } }
+  const g = CAT.colorName(hex); return g ? g.model.brand + ' ' + g.model.model + ' · ' + g.color.n : '';
+}
 function drawLayerSet(c, set, minW, z) {
-  c.lineCap = 'round'; c.lineJoin = 'round';
+  c.lineCap = 'round'; c.lineJoin = 'round'; const k = mapping().k;
   for (const { L, g } of set) {
-    if (!g) continue;
+    if (!g) continue; const st = styleOf(L);
+    c.globalAlpha = st ? st.alpha : 1; c.globalCompositeOperation = st ? st.blend : 'source-over';
     for (const gr of g.groups) {
-      if (gr.pf) { c.fillStyle = gr.fillColor || gr.color || L.color; c.fill(gr.pf, 'evenodd'); }
-      if (gr.ps) { c.strokeStyle = gr.color || L.color; c.lineWidth = Math.max(penUnits(L.pen), minW); c.stroke(gr.ps); }
+      if (gr.pf) { c.fillStyle = X.inkPaint(c, gr.fillColor || gr.color || L.color, st, k); c.fill(gr.pf, 'evenodd'); }
+      if (gr.ps) { c.strokeStyle = X.inkPaint(c, gr.color || L.color, st, k); c.lineWidth = Math.max(penUnits(L.pen), minW); c.stroke(gr.ps); }
     }
+    c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
   }
 }
 let rafId = 0; function draw() { if (!rafId) rafId = requestAnimationFrame(() => { rafId = 0; drawNow(); }); }
@@ -623,7 +639,7 @@ function drawPlot() {
   const r = S.plot; if (!r) return;
   c.lineCap = 'round'; c.lineJoin = 'round';
   if (S.sim && S.sim.on) drawSim(c, z);
-  else for (const t of r.tools) { c.strokeStyle = t.color; c.lineWidth = Math.max(t.pen, .7 / z); c.stroke(t.p2d); }
+  else for (const t of r.tools) { const st = styleForColor(t.color); c.globalAlpha = st ? st.alpha : 1; c.globalCompositeOperation = st ? st.blend : 'source-over'; c.strokeStyle = X.inkPaint(c, t.color, st, 1); c.lineWidth = Math.max(t.pen, .7 / z); c.stroke(t.p2d); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; }
   if (P.showTravel && !(S.sim && S.sim.on)) { c.strokeStyle = 'rgba(15,5,160,.6)'; c.lineWidth = .6 / z; c.beginPath(); let px = 0, py = 0; for (const t of r.tools) for (const q of t.paths) { c.moveTo(px, py); c.lineTo(q[0], q[1]); px = q[q.length - 2]; py = q[q.length - 1]; } c.stroke(); }
   if (P.showHeat && r.tinyPts) { c.strokeStyle = '#0F05A0'; c.lineWidth = 1 / z; c.beginPath(); for (let i = 0; i < r.tinyPts.length; i += 2) { c.moveTo(r.tinyPts[i] + 2.5 / z, r.tinyPts[i + 1]); c.arc(r.tinyPts[i], r.tinyPts[i + 1], 2.5 / z, 0, Math.PI * 2); } c.stroke(); }
   if (P.showHeat) { const H = r.heat; for (let j = 0; j < H.rows; j++) for (let i = 0; i < H.cols; i++) { const v = H.data[j * H.cols + i]; if (v > .9) { c.fillStyle = `rgba(15,5,160,${clamp((v - .9) * .5, .12, .6)})`; c.fillRect(i * H.cell, j * H.cell, H.cell, H.cell); } } }
@@ -647,8 +663,8 @@ function drawSim(c, z) {
   let idx = 0; while (idx < s.list.length && s.list[idx].t1 <= s.t) idx++;
   if (idx < s.drawn) { o.setTransform(1, 0, 0, 1, 0, 0); o.clearRect(0, 0, s.cv.width, s.cv.height); s.drawn = 0; }
   o.setTransform(DPR * z, 0, 0, DPR * z, DPR * x, DPR * y); o.lineCap = 'round'; o.lineJoin = 'round';
-  for (let i = s.drawn; i < idx; i++) { const it = s.list[i], tl = r.tools[it.ti], q = it.q; o.strokeStyle = tl.color; o.lineWidth = Math.max(tl.pen, .7 / z); o.beginPath(); o.moveTo(q[0], q[1]); for (let k = 2; k < q.length; k += 2) o.lineTo(q[k], q[k + 1]); o.stroke(); }
-  s.drawn = idx; s.idx = idx;
+  for (let i = s.drawn; i < idx; i++) { const it = s.list[i], tl = r.tools[it.ti], q = it.q, st = styleForColor(tl.color); o.globalAlpha = st ? st.alpha : 1; o.globalCompositeOperation = st ? st.blend : 'source-over'; o.strokeStyle = X.inkPaint(o, tl.color, st, 1); o.lineWidth = Math.max(tl.pen, .7 / z); o.beginPath(); o.moveTo(q[0], q[1]); for (let k = 2; k < q.length; k += 2) o.lineTo(q[k], q[k + 1]); o.stroke(); }
+  o.globalAlpha = 1; o.globalCompositeOperation = 'source-over'; s.drawn = idx; s.idx = idx;
   c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(s.cv, 0, 0); c.restore();
   let hx = 0, hy = 0; const it = s.list[idx];
   if (it) {
@@ -743,13 +759,19 @@ function renderSpecial(L) {
   const pal = L.params.modo === 'auto' ? (g && g.meta && g.meta.palette || []) : (L.params.paleta || []).map((e, i) => Object.assign({ share: g && g.meta && g.meta.palette && g.meta.palette[i] ? g.meta.palette[i].share : 0 }, e));
   let h = '';
   if (L.params.modo === 'rotuladores') {
-    const all = SC.PENS.concat(S.palettes);
-    h += `<div class="sel"><label for="penSel">Paleta física</label><select id="penSel"><option value="">Elegir…</option>${all.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select></div>`;
+    const mods = CAT.CATALOG.filter(m => m.colors.length >= 3), cur = L.tool && L.tool.id;
+    h += `<div class="sel"><label for="penSel">Paleta física</label><select id="penSel"><option value="">Elegir…</option><optgroup label="Catálogo">${mods.map(m => `<option value="cat:${m.id}"${cur === m.id ? ' selected' : ''}>${esc(m.brand + ' ' + m.model)} · ${m.colors.length}</option>`).join('')}</optgroup>${S.palettes.length ? `<optgroup label="Mis paletas">${S.palettes.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</optgroup>` : ''}</select></div>`;
   }
-  h += `<div class="pal" role="list">${pal.map((e, i) => `<div class="c${e.on === false ? ' off' : ''}" role="listitem"><i style="background:${esc(e.o)}" data-i="${i}" tabindex="0" role="button" aria-label="Color ${esc(e.o)}"></i>${Math.round((e.share || 0) * 100)}%</div>`).join('')}</div>`;
+  const nm = hx => { const m = L.tool && CAT.byId(L.tool.id); const c = m && m.colors.find(c => c.h === String(hx).toLowerCase()); return c ? c.n : ''; };
+  h += `<div class="pal" role="list">${pal.map((e, i) => `<div class="c${e.on === false ? ' off' : ''}" role="listitem" title="${esc(nm(e.o))}"><i style="background:${esc(e.o)}" data-i="${i}" tabindex="0" role="button" aria-label="Color ${esc(nm(e.o) || e.o)}"></i>${nm(e.o) ? `<span style="font-size:9px;line-height:1.1;text-align:center;color:var(--ink)">${esc(nm(e.o))}</span>` : ''}${Math.round((e.share || 0) * 100)}%</div>`).join('')}</div>`;
   h += `<p class="note">Toca un color para sustituirlo, desactivarlo o agruparlo con otro.${L.params.modo === 'auto' ? ' Editar un color fija la paleta.' : ''}</p>`;
   box.innerHTML = h;
-  const ps = $('#penSel', box); if (ps) ps.onchange = () => { const pp = SC.PENS.concat(S.palettes).find(p => p.id === ps.value); if (!pp) return; pushHistory(); L.params.paleta = pp.colors.map(c => ({ c, o: c, on: true })); L.fv++; schedule(0); markDirty(); };
+  const ps = $('#penSel', box); if (ps) ps.onchange = () => {
+    const v = ps.value; if (!v) return; pushHistory('Paleta de rotuladores');
+    if (v.startsWith('cat:')) { const m = CAT.byId(v.slice(4)); L.params.paleta = m.colors.map(c => ({ c: c.h, o: c.h, on: true })); L.tool = { id: m.id, n: null }; L.ttype = null; if (!m.w.some(w => Math.abs(w - L.pen) < 1e-6)) L.pen = m.w[0]; }
+    else { const pp = S.palettes.find(p => p.id === v); if (!pp) return; L.params.paleta = pp.colors.map(c => ({ c, o: c, on: true })); }
+    L.fv++; schedule(0); markDirty(); toast('Paleta aplicada');
+  };
   $$('.pal i', box).forEach(el => el.onclick = () => colorDialog(L, +el.dataset.i, pal));
 }
 function colorDialog(L, i, pal) {
@@ -898,14 +920,12 @@ function renderLayers() {
   const list = document.createElement('div'); list.setAttribute('role', 'list');
   for (const L of S.p.layers.slice().reverse()) {
     const g = S.geom.get(L.id), r = document.createElement('div'); r.className = 'lrow' + (L.id === S.active ? ' act' : '') + (L.visible ? '' : ' hid'); r.setAttribute('role', 'listitem');
-    const pens = PENS_MM.includes(L.pen) ? PENS_MM : PENS_MM.concat([L.pen]).sort((a, b) => a - b);
-    r.innerHTML = `<button class="ib" data-a="vis" aria-label="${L.visible ? 'Ocultar' : 'Mostrar'} ${esc(L.name)}"><svg><use href="#i-${L.visible ? 'eye' : 'eyeoff'}"/></svg></button><button class="ib" data-a="lock" aria-label="${L.locked ? 'Desbloquear' : 'Bloquear'}"><svg><use href="#i-${L.locked ? 'lock' : 'unlock'}"/></svg></button><span class="col" style="background:${esc(L.color)}"><input type="color" value="${esc(L.color)}" aria-label="Color de ${esc(L.name)}"></span><div class="nm" data-a="sel"><b>${esc(L.name)}${L.src ? ' ·  editada' : ''}${L.mask ? ' · zona' : ''}</b><small>${esc(SC.TECH[L.tech].l)}${g ? ' · ' + (g.meta.paths ? fmtN(g.meta.paths) + ' trazados' : '') + (g.meta.paths && g.meta.fills ? ' · ' : '') + (g.meta.fills ? fmtN(g.meta.fills) + ' superficies' : '') : ''}</small></div><select aria-label="Grosor de punta">${pens.map(v => `<option value="${v}"${v === L.pen ? ' selected' : ''}>${v} mm</option>`).join('')}</select>`;
-    $('[data-a=vis]', r).onclick = () => { pushHistory(); L.visible = !L.visible; schedule(0); renderLayers(); draw(); };
-    $('[data-a=lock]', r).onclick = () => { pushHistory(); L.locked = !L.locked; renderLayers(); };
+    const tl = toolLabel(L);
+    r.innerHTML = `<button class="ib" data-a="vis" aria-label="${L.visible ? 'Ocultar' : 'Mostrar'} ${esc(L.name)}"><svg><use href="#i-${L.visible ? 'eye' : 'eyeoff'}"/></svg></button><button class="ib" data-a="lock" aria-label="${L.locked ? 'Desbloquear' : 'Bloquear'}"><svg><use href="#i-${L.locked ? 'lock' : 'unlock'}"/></svg></button><button class="col" data-a="tool" style="background:${esc(L.color)}" aria-label="Herramienta y color de ${esc(L.name)}"></button><div class="nm" data-a="sel"><b>${esc(L.name)}${L.src ? ' · editada' : ''}${L.mask ? ' · zona' : ''}</b><small>${esc(SC.TECH[L.tech].l)}${g ? ' · ' + (g.meta.paths ? fmtN(g.meta.paths) + ' trazados' : '') + (g.meta.paths && g.meta.fills ? ' · ' : '') + (g.meta.fills ? fmtN(g.meta.fills) + ' superficies' : '') : ''}</small><small class="tl">${esc(tl)}</small></div><button class="pen" data-a="tool" aria-label="Cambiar herramienta">${L.pen} mm</button>`;
+    $('[data-a=vis]', r).onclick = () => { pushHistory('Visibilidad'); L.visible = !L.visible; schedule(0); renderLayers(); draw(); };
+    $('[data-a=lock]', r).onclick = () => { pushHistory('Bloqueo'); L.locked = !L.locked; renderLayers(); };
     $('[data-a=sel]', r).onclick = () => { if (S.active === L.id) renameLayer(L); else { S.active = L.id; S.sel = []; renderLayers(); draw(); } };
-    $('input[type=color]', r).oninput = e => { L.color = e.target.value; $('.col', r).style.background = L.color; draw(); };
-    $('input[type=color]', r).onchange = () => { markDirty(); };
-    $('select', r).onchange = e => { pushHistory(); L.pen = +e.target.value; draw(); markDirty(); };
+    $$('[data-a=tool]', r).forEach(b => b.onclick = () => toolDialog(L));
     list.append(r);
   }
   el.append(list);
@@ -915,6 +935,59 @@ function renderLayers() {
   el.append(b);
   el.append(Object.assign(document.createElement('p'), { className: 'note', textContent: 'La capa superior de la lista se dibuja encima. Toca el nombre de la capa activa para renombrarla. Congelar convierte el resultado en geometría editable.' }));
   $$('[data-a]', b).forEach(x => x.onclick = () => layerAction(x.dataset.a));
+}
+/* ---------------- herramientas físicas (catálogo) ---------------- */
+function drawSample(cv, color, pen, type) {
+  const x = cv.getContext('2d'), W = cv.width, H = cv.height, d = CAT.TYPES[type] || CAT.TYPES.fineliner, st = S.settings.texture === false ? null : { type, alpha: d.alpha, blend: d.blend, grain: d.grain }, mm = W / 90;
+  x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
+  x.setTransform(mm, 0, 0, mm, 0, 0); x.lineCap = 'round'; x.lineJoin = 'round'; x.lineWidth = pen;
+  x.globalAlpha = st ? st.alpha : 1; x.globalCompositeOperation = st ? st.blend : 'source-over'; x.strokeStyle = X.inkPaint(x, color, st, 1);
+  const p = new Path2D(); p.moveTo(3, 12); for (let t = 0; t <= 40; t += .5) p.lineTo(3 + t, 12 - Math.sin(t / 4) * 6);
+  for (let i = 0; i < 9; i++) { p.moveTo(50 + i * 1.6, 4); p.lineTo(44 + i * 1.6, 20); } for (let i = 0; i < 9; i++) { p.moveTo(44 + i * 1.6, 4); p.lineTo(50 + i * 1.6, 20); }
+  for (let i = 0; i < 26; i++) { const a = i * .9; p.moveTo(79 + Math.cos(a) * (2 + i * .26), 12 + Math.sin(a) * (2 + i * .26)); p.lineTo(79 + Math.cos(a + .9) * (2 + (i + 1) * .26), 12 + Math.sin(a + .9) * (2 + (i + 1) * .26)); }
+  x.stroke(p); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
+}
+function toolDialog(L) {
+  const st = { f: 'todos', id: L.tool && L.tool.id || null, w: L.pen, h: L.color, n: L.tool && L.tool.n || null, custom: !L.tool && !!L.ttype, ttype: toolType(L) };
+  const types = [['todos', 'Todos']].concat(Object.entries(CAT.TYPES).map(([k, v]) => [k, v.l]));
+  const render = box => {
+    const m = st.id && CAT.byId(st.id);
+    let h = `<h2>Herramienta</h2><p>${esc(L.name)} · elige una herramienta real para el color, el grosor y la textura del trazo.</p><canvas id="tSample" width="720" height="192" style="width:100%;height:auto;border:1px solid var(--ink);display:block;margin:6px 0 12px;background:#fff"></canvas>`;
+    if (m && !st.custom) {
+      h += `<div class="sel"><span><b style="font-weight:800">${esc(m.brand)} ${esc(m.model)}</b><br><small class="note">${esc(CAT.TYPES[m.type].l)}${m.note ? ' · ' + esc(m.note) : ''}</small></span><button class="btn q" data-back>Cambiar</button></div>
+      <h3>Grosor de trazo</h3><div class="opt">${m.w.map(w => `<button data-w="${w}" aria-pressed="${Math.abs(w - st.w) < 1e-6}">${String(w).replace('.', ',')} mm</button>`).join('')}</div>
+      <h3>Color · ${m.colors.length}</h3><div class="pal" style="border:0">${m.colors.map(c => `<div class="c${c.h === st.h ? ' on' : ''}"><i style="background:${c.h}" data-h="${c.h}" data-n="${esc(c.n)}" role="button" tabindex="0" aria-label="${esc(c.n)}"></i>${esc(c.n)}</div>`).join('')}</div>`;
+    } else if (st.custom) {
+      h += `<div class="sel"><label for="tCol">Color</label><input type="color" id="tCol" value="${esc(st.h)}" style="width:80px;height:44px;border:1px solid var(--ink);background:none;padding:0"></div>
+      <div class="sel"><label for="tW">Grosor</label><select id="tW">${PENS_MM.map(v => `<option value="${v}"${Math.abs(v - st.w) < 1e-6 ? ' selected' : ''}>${v} mm</option>`).join('')}</select></div>
+      <div class="sel"><label for="tT">Tipo de trazo</label><select id="tT">${Object.entries(CAT.TYPES).map(([k, v]) => `<option value="${k}"${k === st.ttype ? ' selected' : ''}>${v.l}</option>`).join('')}</select></div>
+      <div class="btns"><button class="btn q" data-cat>Ver catálogo de marcas</button></div>`;
+    } else {
+      h += `<div class="chips" style="margin-bottom:8px">${types.map(([k, l]) => `<button class="chip" data-f="${k}" aria-pressed="${st.f === k}"><span>${l}</span></button>`).join('')}</div><ul class="list">${CAT.CATALOG.filter(x => st.f === 'todos' || x.type === st.f).map(x => `<li data-id="${x.id}" style="grid-template-columns:minmax(0,1fr) auto"><div><b>${esc(x.brand)} ${esc(x.model)}</b><small>${esc(CAT.TYPES[x.type].l)} · ${x.w.map(w => String(w).replace('.', ',')).join(' / ')} mm · ${x.colors.length} color${x.colors.length > 1 ? 'es' : ''}</small><span style="display:flex;gap:2px;margin-top:5px;flex-wrap:wrap">${x.colors.slice(0, 14).map(c => `<i style="width:14px;height:14px;background:${c.h};display:inline-block;border:1px solid var(--line)"></i>`).join('')}</span></div><svg style="width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2"><use href="#i-down" transform="rotate(-90 12 12)"/></svg></li>`).join('')}</ul><div class="btns"><button class="btn" data-custom>Personalizado</button></div>`;
+    }
+    h += `<div class="btns"><button class="btn pri" data-ok>Aplicar a la capa</button><button class="btn q" data-x>Cancelar</button></div><p class="note">Colores aproximados a la tinta o mina sobre papel blanco; no son valores oficiales del fabricante. La textura se simula en pantalla y en PNG; SVG, PDF y DXF guardan el color, el grosor y el nombre de la herramienta.</p>`;
+    box.innerHTML = h;
+    const typ = st.custom ? st.ttype : (m ? m.type : st.ttype);
+    drawSample($('#tSample', box), st.h, st.w, typ);
+    $$('[data-f]', box).forEach(b => b.onclick = () => { st.f = b.dataset.f; render(box); });
+    $$('li[data-id]', box).forEach(li => li.onclick = () => { const mm = CAT.byId(li.dataset.id); st.id = mm.id; st.custom = false; if (!mm.w.some(w => Math.abs(w - st.w) < 1e-6)) st.w = mm.w[Math.min(mm.w.length - 1, Math.floor(mm.w.length / 2))]; if (!mm.colors.some(c => c.h === st.h)) { st.h = mm.colors[0].h; st.n = mm.colors[0].n; } render(box); });
+    $$('[data-w]', box).forEach(b => b.onclick = () => { st.w = +b.dataset.w; render(box); });
+    $$('.pal i[data-h]', box).forEach(i => i.onclick = () => { st.h = i.dataset.h; st.n = i.dataset.n; render(box); });
+    const back = $('[data-back]', box); if (back) back.onclick = () => { st.id = null; render(box); };
+    const cu = $('[data-custom]', box); if (cu) cu.onclick = () => { st.custom = true; render(box); };
+    const ca = $('[data-cat]', box); if (ca) ca.onclick = () => { st.custom = false; st.id = null; render(box); };
+    const tc = $('#tCol', box); if (tc) tc.oninput = e => { st.h = e.target.value; drawSample($('#tSample', box), st.h, st.w, st.ttype); };
+    const tw = $('#tW', box); if (tw) tw.onchange = e => { st.w = +e.target.value; drawSample($('#tSample', box), st.h, st.w, st.ttype); };
+    const tt = $('#tT', box); if (tt) tt.onchange = e => { st.ttype = e.target.value; drawSample($('#tSample', box), st.h, st.w, st.ttype); };
+    $('[data-ok]', box).onclick = () => {
+      if (!st.custom && !st.id) { toast('Elige un modelo o «Personalizado»'); return; }
+      pushHistory('Herramienta');
+      if (st.custom) { L.tool = null; L.ttype = st.ttype; } else { L.tool = { id: st.id, n: st.n }; L.ttype = null; }
+      L.color = st.h; L.pen = st.w; closeDialog(); renderLayers(); draw(); markDirty(); if (S.view === 'plotter') schedulePlot(); toast(toolLabel(L));
+    };
+    $('[data-x]', box).onclick = closeDialog;
+  };
+  dialog('', render);
 }
 function layerAction(a) {
   const L = active(), i = L ? S.p.layers.indexOf(L) : -1;
@@ -1007,7 +1080,7 @@ function fillPlotStats() {
   if (!r) { st.innerHTML = '<p class="note">Calculando recorrido…</p>'; return; }
   const P = S.p.paper, T = r.totals, time = T.draw / P.vDraw + T.travel / P.vTravel + T.lifts * P.penTime;
   st.innerHTML = `<div class="stats"><div><b>${(T.draw / 1000).toFixed(1)} m</b><small>Longitud de dibujo</small></div><div><b>${fmtT(time)}</b><small>Tiempo estimado</small></div><div><b>${fmtN(T.lifts)}</b><small>Levantamientos de pluma</small></div><div><b>${(T.travel / 1000).toFixed(2)} m</b><small>Desplazamiento en vacío</small></div></div>` +
-    r.tools.map(t => `<div class="sel"><span style="display:flex;gap:10px;align-items:center"><i style="width:18px;height:18px;background:${esc(t.color)};border:1px solid var(--line);display:inline-block"></i>Herramienta ${t.id} · ${t.pen} mm</span><small style="color:var(--mute);font-variant-numeric:tabular-nums">${(t.stats.draw / 1000).toFixed(1)} m · ${fmtN(t.stats.lifts)} trazos${t.dupes ? ' · ' + t.dupes + ' dup.' : ''}</small></div>`).join('') +
+    r.tools.map(t => `<div class="sel"><span style="display:flex;gap:10px;align-items:center"><i style="width:18px;height:18px;background:${esc(t.color)};border:1px solid var(--line);display:inline-block"></i>${esc(nameForColor(t.color) || 'Herramienta ' + t.id)} · ${t.pen} mm</span><small style="color:var(--mute);font-variant-numeric:tabular-nums">${(t.stats.draw / 1000).toFixed(1)} m · ${fmtN(t.stats.lifts)} trazos${t.dupes ? ' · ' + t.dupes + ' dup.' : ''}</small></div>`).join('') +
     r.warnings.map(w => `<div class="warn">${esc(w.msg)}</div>`).join('');
 }
 function renderSim() {
@@ -1044,10 +1117,10 @@ async function saveFile(name, blob, share) {
 const safeName = s => (String(s || 'mat-vector').normalize('NFC').replace(/[^\p{L}\p{N} ._-]+/gu, '').trim().replace(/\s+/g, ' ').slice(0, 60) || 'mat-vector');
 function sceneFromGeo(layers, geo, title) {
   const m = mapping(), mp = a => { const o = new Float32Array(a.length); for (let i = 0; i < a.length; i += 2) { o[i] = m.ox + a[i] * m.k; o[i + 1] = m.oy + a[i + 1] * m.k; } return o; };
-  return { title, paper: { w: m.w, h: m.h }, meta: metaInfo(), layers: layers.map(L => ({ name: L.name, color: L.color, pen: L.pen, groups: ((geo.get(L.id) || { groups: [] }).groups).map(g => ({ name: g.name, color: g.color, fillColor: g.fillColor, strokes: g.strokes.map(mp), fills: g.fills.map(f => f.map(mp)) })) })) };
+  return { title, paper: { w: m.w, h: m.h }, meta: metaInfo(), layers: layers.map(L => ({ name: L.name, color: L.color, pen: L.pen, style: styleOf(L), tool: toolLabel(L), groups: ((geo.get(L.id) || { groups: [] }).groups).map(g => ({ name: g.name, color: g.color, fillColor: g.fillColor, strokes: g.strokes.map(mp), fills: g.fills.map(f => f.map(mp)) })) })) };
 }
-function sceneFromPlot(r, title) { return { title, paper: { w: r.paper.w, h: r.paper.h }, meta: metaInfo(), layers: r.tools.map(t => ({ name: `Herramienta ${t.id} ${t.color} ${t.pen}mm`, color: t.color, pen: t.pen, groups: [{ name: 'recorrido', strokes: t.paths }] })) }; }
-function metaInfo() { return { app: 'MAT VECTOR ' + VERSION, project: S.p.name, date: new Date().toISOString(), units: 'mm', paper: paperDims(), layers: S.p.layers.map(l => ({ name: l.name, tech: l.tech, params: l.params, pen: l.pen, color: l.color })) }; }
+function sceneFromPlot(r, title) { return { title, paper: { w: r.paper.w, h: r.paper.h }, meta: metaInfo(), layers: r.tools.map(t => ({ name: `Herramienta ${t.id} ${nameForColor(t.color) || t.color} ${t.pen}mm`, color: t.color, pen: t.pen, style: styleForColor(t.color), tool: nameForColor(t.color), groups: [{ name: 'recorrido', strokes: t.paths }] })) }; }
+function metaInfo() { return { app: 'MAT VECTOR ' + VERSION, project: S.p.name, date: new Date().toISOString(), units: 'mm', paper: paperDims(), layers: S.p.layers.map(l => ({ name: l.name, tech: l.tech, params: l.params, pen: l.pen, color: l.color, tool: toolLabel(l) })) }; }
 function exportDialog() {
   if (!S.p) return toast('Abre un proyecto primero');
   const o = Object.assign({ fmt: 'svg', scope: 'all', geo: 'surf', final: true, dpi: 300, bez: false }, LS.get('exp', {}));
@@ -1101,7 +1174,7 @@ async function exportJob() {
     const layers = S.p.layers.filter(l => l.visible), geo = await computeFinal(layers), r = await WK.plot(plotJob(layers, geo)), P = S.p.paper, T = r.totals, rd = v => Math.round(v * 1000) / 1000;
     const job = { format: 'matplot.job', version: 1, generator: 'MAT VECTOR ' + VERSION, created: new Date().toISOString(), units: 'mm', origin: 'top-left', y_axis: 'down',
       machine: { target: 'MATPLOT · Bambu Lab A1 (adaptación pen plotter)', gcode: false, note: 'G-code deshabilitado hasta validar el sistema de control de la máquina.', speeds: { draw_mm_s: P.vDraw, travel_mm_s: P.vTravel, pen_up_down_s: P.penTime } },
-      paper: { w: r.paper.w, h: r.paper.h, margin: r.paper.margin }, tools: r.tools.map(t => ({ id: t.id, color: t.color, pen_mm: t.pen })),
+      paper: { w: r.paper.w, h: r.paper.h, margin: r.paper.margin }, tools: r.tools.map(t => ({ id: t.id, color: t.color, pen_mm: t.pen, name: nameForColor(t.color) || null, type: (styleForColor(t.color) || {}).type || null })),
       sequence: r.tools.map(t => ({ tool: t.id, paths: t.paths.map(p => Array.from(p, rd)) })),
       stats: { draw_mm: rd(T.draw), travel_mm: rd(T.travel), pen_lifts: T.lifts, est_seconds: Math.round(T.draw / P.vDraw + T.travel / P.vTravel + T.lifts * P.penTime) }, warnings: r.warnings.map(w => w.msg), project: S.p.name };
     await saveFile(safeName(S.p.name) + '_matplot.json', new Blob([JSON.stringify(job)], { type: 'application/json' }), true);
@@ -1158,12 +1231,14 @@ async function renderLib() {
   pr.innerHTML = `<h3>Mis presets</h3><ul class="list">${S.userPresets.length ? S.userPresets.map(p => `<li data-id="${esc(p.id)}" style="grid-template-columns:minmax(0,1fr) auto"><div><b>${esc(p.name)}</b><small>${p.layers.map(l => esc(SC.TECH[l.tech].l)).join(' + ')}</small></div><button class="ib" data-del aria-label="Eliminar preset"><svg><use href="#i-x"/></svg></button></li>`).join('') : '<li class="empty" style="display:block">Guarda técnicas desde Estudio → Técnica, o composiciones desde Presets.</li>'}</ul><h3>Incluidos · ${SC.PRESETS.length}</h3><ul class="list">${SC.PRESETS.map(p => `<li style="grid-template-columns:minmax(0,1fr) auto;cursor:default"><div><b>${esc(p.name)}</b><small>${esc(p.cat)} · ${p.layers.map(l => esc(SC.TECH[l.tech].l)).join(' + ')}</small></div></li>`).join('')}</ul>`;
   $$('li[data-id] [data-del]', pr).forEach(b => b.onclick = async () => { const id = b.closest('li').dataset.id; await DB.del('presets', id); S.userPresets = S.userPresets.filter(p => p.id !== id); renderLib(); });
   const pl = pane('lpal');
-  pl.innerHTML = `<p class="note">Paletas de rotuladores o lápices físicos disponibles. Se usan en Color → Paleta: Rotuladores, y cada color se convierte en una herramienta del plotter.</p>${SC.PENS.concat(S.palettes).map(p => `<div class="row"><div class="top"><b style="font-weight:500">${esc(p.name)}</b>${p.user ? `<button class="ib" data-pdel="${esc(p.id)}" aria-label="Eliminar paleta"><svg><use href="#i-x"/></svg></button>` : '<small class="note" style="margin:0">incluida</small>'}</div><div class="pal" style="border:0">${p.colors.map(c => `<div class="c"><i style="background:${esc(c)}"></i>${esc(c)}</div>`).join('')}</div></div>`).join('')}<div class="btns"><button class="btn pri" id="newPal"><svg><use href="#i-plus"/></svg>Nueva paleta</button></div>`;
+  const brands = [...new Set(CAT.CATALOG.map(m => m.brand))];
+  pl.innerHTML = `<p class="note">Catálogo de ${CAT.CATALOG.length} herramientas reales de ${brands.length} marcas. Asígnalas a una capa en Capas (toca el color de la capa) o úsalas como paleta en Color → Paleta: Rotuladores. Los colores son aproximados.</p>${brands.map(b => `<h3>${esc(b)}</h3>${CAT.CATALOG.filter(m => m.brand === b).map(m => `<div class="row"><div class="top"><b style="font-weight:700">${esc(m.model)}</b><small class="note" style="margin:0">${esc(CAT.TYPES[m.type].l)} · ${m.w.map(w => String(w).replace('.', ',')).join(' / ')} mm</small></div><div class="pal" style="border:0;padding-bottom:4px">${m.colors.map(c => `<div class="c" title="${esc(c.n)}"><i style="background:${c.h};width:28px;height:28px"></i></div>`).join('')}</div></div>`).join('')}`).join('')}<h3>Mis paletas</h3>${SC.PENS.concat(S.palettes).map(p => `<div class="row"><div class="top"><b style="font-weight:500">${esc(p.name)}</b>${p.user ? `<button class="ib" data-pdel="${esc(p.id)}" aria-label="Eliminar paleta"><svg><use href="#i-x"/></svg></button>` : '<small class="note" style="margin:0">incluida</small>'}</div><div class="pal" style="border:0">${p.colors.map(c => `<div class="c"><i style="background:${esc(c)}"></i>${esc(c)}</div>`).join('')}</div></div>`).join('')}<div class="btns"><button class="btn pri" id="newPal"><svg><use href="#i-plus"/></svg>Nueva paleta</button></div>`;
   $$('[data-pdel]', pl).forEach(b => b.onclick = async () => { await DB.del('palettes', b.dataset.pdel); S.palettes = S.palettes.filter(p => p.id !== b.dataset.pdel); renderLib(); });
   $('#newPal').onclick = paletteDialog;
   const ps = pane('lset'), st = S.settings;
   ps.innerHTML = '';
   ps.append(ctl({ t: 's', l: 'Apariencia', o: [['auto', 'Automática'], ['light', 'Claro'], ['dark', 'Oscuro']] }, st.theme, v => { st.theme = v; LS.set('settings', st); applyTheme(); }));
+  ps.append(ctl({ t: 'b', l: 'Simular textura de la herramienta' }, st.texture !== false, v => { st.texture = v; LS.set('settings', st); draw(); }));
   ps.append(ctl({ l: 'Vista previa por defecto', min: 400, max: 2000, st: 50, u: 'px' }, st.res, v => { st.res = v; LS.set('settings', st); }));
   ps.append(ctl({ l: 'Exportación por defecto', min: 800, max: 3200, st: 100, u: 'px' }, st.resFinal, v => { st.resFinal = v; LS.set('settings', st); }));
   ps.insertAdjacentHTML('beforeend', `<h3>Instalar en el iPhone</h3><p class="note">Abre MAT VECTOR en Safari, toca Compartir y elige «Añadir a pantalla de inicio». Se abrirá a pantalla completa con su propio icono y funcionará sin conexión.</p>

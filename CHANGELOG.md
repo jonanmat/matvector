@@ -1,5 +1,13 @@
 # Cambios
 
+## 1.4.0 · herramientas reales
+- **Catálogo de 27 herramientas de 13 marcas**: BIC (Cristal, 4 Colours, Intensity), Pilot (G-2, V5, FriXion, Hi-Tec-C), Uni (Signo, PIN, Posca), Staedtler (pigment liner, triplus, Mars micro, Noris colour), Stabilo (point 88, Pen 68), Sakura (Pigma Micron), Faber-Castell (Pitt Artist Pen, Polychromos), Pentel (GraphGear, Sign Pen), rOtring (Isograph, Tikky), Copic Multiliner, Lamy safari y Muji Gel. Cada una con sus grosores de trazo y sus colores con nombre. Son unos 280 colores, aproximados (no son valores oficiales de los fabricantes).
+- **Diez tipos de trazo simulados**: bolígrafo, gel, roller, calibrado, estilógrafo, pluma, rotulador, rotulador opaco, portaminas (grafitos 2H a 2B) y lápiz de color. Cada tipo tiene su transparencia, su mezcla multiplicativa (las tintas se oscurecen al superponerse) y su grano de papel o mina. Se ve en pantalla, en el plotter, en la simulación y en el PNG.
+- **Capas → toca el color de una capa** para elegir la herramienta: filtro por tipo, modelo, grosor, color y muestra del trazo en directo. También hay una opción «Personalizado».
+- **Color → Paleta: Rotuladores** usa cualquier modelo del catálogo (por ejemplo, los 20 colores de Stabilo point 88) y aplica su textura.
+- El plotter y el trabajo MATPLOT nombran cada herramienta con marca, modelo y color. El SVG guarda la herramienta en cada capa (`data-herramienta`) y la opacidad de los rotuladores.
+- Biblioteca → **Herramientas** muestra el catálogo completo por marca. En Ajustes se puede desactivar la simulación de textura.
+
 ## 1.3.0 · experiencia de uso
 - **Instalación como app**: en Safari, Inicio muestra cómo instalarla (Compartir → Añadir a pantalla de inicio → «Abrir como app web»). Dentro de otro visor indica la dirección para abrirla en Safari. El aviso desaparece al instalarla o al cerrarlo.
 - **Barra de herramientas acoplada** al panel inferior: ya no tapa el dibujo y queda al alcance del pulgar.

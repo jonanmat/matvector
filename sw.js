@@ -1,6 +1,6 @@
 /* MAT VECTOR — service worker: sin conexión, con actualización automática (red primero, caché de respaldo) */
-const CACHE = 'matvector-v1.3.0';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './js/engine.js', './js/worker.js', './js/schema.js', './js/testimages.js', './js/export.js', './js/app.js', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png'];
+const CACHE = 'matvector-v1.4.0';
+const SHELL = ['./', './index.html', './manifest.webmanifest', './js/engine.js', './js/worker.js', './js/schema.js', './js/catalog.js', './js/testimages.js', './js/export.js', './js/app.js', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(k => Promise.all(k.filter(n => n !== CACHE).map(n => caches.delete(n)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {

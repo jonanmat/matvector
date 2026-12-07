@@ -244,7 +244,7 @@ input[type=range]::-moz-range-thumb{width:20px;height:20px;background:var(--bg);
       <div class="seg" id="segLib" role="tablist" style="margin:0 -16px;padding:0 4px">
         <button role="tab" data-p="lproj" aria-selected="true">Proyectos</button>
         <button role="tab" data-p="lpre">Técnicas</button>
-        <button role="tab" data-p="lpal">Paletas</button>
+        <button role="tab" data-p="lpal">Herramientas</button>
         <button role="tab" data-p="lset">Ajustes</button>
       </div>
       <div class="pane" id="p-lproj"></div>
@@ -423,6 +423,13 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;background:var(--accT
   #info{right:416px}
   #coach{right:416px}
 }
+/* herramientas */
+.lrow{grid-template-columns:44px 44px 34px minmax(0,1fr) auto}
+.lrow .col{width:30px;height:30px;border:2px solid var(--ink);padding:0;cursor:pointer}
+.lrow .nm small.tl{display:block;color:var(--accTx);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lrow .pen{border:1px solid var(--line);background:var(--bg);font-weight:700;font-size:14px;min-height:40px;padding:0 10px;cursor:pointer;white-space:nowrap}
+.pal .c.on i{outline:3px solid var(--accTx);outline-offset:2px}
+.pal .c{width:58px;font-size:10px}
 </style>
 <div id="dlg" hidden role="dialog" aria-modal="true"><div class="box" id="dlgBox"></div></div>
 <div id="toast" role="status" aria-live="polite"></div>
@@ -462,6 +469,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;background:var(--accT
 
 <script src="js/engine.js"></script>
 <script src="js/schema.js"></script>
+<script src="js/catalog.js"></script>
 <script src="js/testimages.js"></script>
 <script src="js/export.js"></script>
 <script src="js/app.js"></script>
